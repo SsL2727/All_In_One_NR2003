@@ -6,6 +6,7 @@ const { FIRST_CUSTOM, LAST_CUSTOM } = require('./camlib');
 const { gameSeconds } = require('./replay');
 const RCA = require('../racecontrol/addr');
 const { Highlights, finishClose } = require('./highlights');
+const { cautionReel, racePack } = require('./reels');
 
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, n);
 const tuneOf = (t) => (Array.isArray(t) ? t : []).map(Number).filter(Number.isFinite).map(v => Math.round(v * 100) / 100);
@@ -52,7 +53,58 @@ const ext = {
         if (why) once(x, why); else this._startReplay(x, {});
       }
     }
+    try { this._reelsTick(f, g, R, inCar, qualRun); } catch (e) { this.log('highlights: ' + (e && e.message || e)); }
     return inCar || qualRun;       // the director leaves your view alone while you drive (qualifying puts you in your cockpit)
+  },
+
+  // All In One NR2003: the caution reel and the race pack (director/reels.js)
+  _takesOf(x) { return this._plan(x, this.resolved().reel_angles, true); },
+  _lenOf(x) { return this._takesOf(x).reduce((n, a) => n + (a.len || 0), 0); },
+  _onTape(x) { const t = this._takesOf(x); return t.length > 0 && this.crashes.onTape(Math.min(...t.map(a => a.start))) !== null; },
+  _crashPending(g, R) {
+    if (!R.replay_auto) return false;
+    if (this.crashes.open.length) return true;
+    return this.crashes.crashes.some(c => !c.kind && this.crashes.worthy(c) && c.replays === 0 && g - c.t0 <= R.replay_within);
+  },
+  _playReel(label, sel, kind) {
+    const plan = [];
+    for (const x of sel.items) plan.push(...this._takesOf(x));
+    if (!plan.length) return false;
+    this.log(`${label}: ${sel.items.length} moment(s), about ${Math.round(sel.secs)} s - ` + sel.items.map(x => (x.kind ? x.what || x.kind : 'crash #' + x.id)).join(', '));
+    this._reels.playing = kind;
+    this.replay.play(label, plan, { now: true }).catch(e => this.log('replay: ' + (e && e.message || e)));
+    return true;
+  },
+  _reelsTick(f, g, R, inCar, qualRun) {
+    const st = this._reels || (this._reels = { cautionAt: null, prevGreenFrom: 0, cautionDone: false, packDone: false, playing: '', prevFlag: null, lastG: 0 });
+    if (g > 0 && g < st.lastG - 5) Object.assign(st, { cautionAt: null, prevGreenFrom: 0, cautionDone: false, packDone: false, prevFlag: null });   // a new session
+    if (g > 0) st.lastG = g;
+    if (!this.replay.active) st.playing = '';
+    // nothing runs into the green: the caution reel is cut at one to go (flag 5) or the green
+    if (st.playing === 'caution' && (f.green || f.flag >= 5)) { this.log('caution highlights: cut short at ' + (f.green ? 'the green' : 'one to go')); this.replay.cancel(); st.playing = ''; }
+    const ri = this.opts.raceInfo ? this.opts.raceInfo() : null, inRace = !!(ri && ri.session === 'race');
+    // a caution starts when a green (7) turns into anything else; its window is the racing since the start or the previous caution
+    if (st.prevFlag === 7 && f.flag !== 7) { st.cautionAt = g; st.cautionDone = false; }
+    if (f.flag === 7 && st.cautionAt !== null) { st.prevGreenFrom = st.cautionAt; st.cautionAt = null; }
+    st.prevFlag = f.flag;
+    if (!inRace || !(g > 0) || this.replay.active || !this.shadow.passthrough || !this.cam.hooked || this.cam.foreign || inCar || qualRun) return;
+    // under the caution, once its crash replay is over and before one to go
+    if (Number(R.caution_highlights) && st.cautionAt !== null && !st.cautionDone && f.flag >= 1 && f.flag <= 4
+      && g - st.cautionAt >= R.replay_after + 4 && !this._crashPending(g, R)) {
+      st.cautionDone = true;
+      const sel = cautionReel(this.crashes.crashes, { from: st.prevGreenFrom, to: st.cautionAt, maxN: R.caution_hl_max, maxSecs: R.caution_hl_secs,
+        lenOf: (x) => this._lenOf(x), onTape: (x) => this._onTape(x) });
+      if (!this._playReel('CAUTION HIGHLIGHTS', sel, 'caution')) this.log('caution highlights: nothing since the ' + (st.prevGreenFrom ? 'last caution' : 'start') + ' that is still on the replay tape');
+      return;
+    }
+    // after the finish (its own replay first): the race's highlights pack
+    const fin = this.crashes.crashes.find(x => x.kind === 'finish');
+    if (Number(R.race_pack) && fin && !st.packDone && (fin.replays > 0 || !Number(R.replay_finish)) && g - fin.t0 >= 15) {
+      st.packDone = true;
+      const sel = racePack(this.crashes.crashes, { maxN: R.race_pack_max, maxSecs: R.race_pack_secs, worthy: (x) => this.crashes.worthy(x),
+        lenOf: (x) => this._lenOf(x), onTape: (x) => this._onTape(x) });
+      if (!this._playReel('RACE HIGHLIGHTS', sel, 'pack')) this.log('race highlights: nothing from the race is still on the replay tape');
+    }
   },
 
   _replayCams(list) { const ok = (list || []).filter(c => this.lib.has(c)); return ok.length ? ok : [19]; },
@@ -71,6 +123,13 @@ const ext = {
     const plan = this.crashes.angles(x, angles).map((a, i) => ({
       slot: a.slot, num: a.num, name: a.name, hitAt: a.hitAt, start: a.start, cams: this._replayCams(i === 0 ? R.cam_replay : R.cam_replay_angles), len: i === 0 ? R.replay_max : R.replay_take,
     }));
+    // the first angle shows how it started: replay_lead seconds more before the crash's first contact (pre-roll + lead before it), made
+    // that much longer so it still reaches its hit and what follows. The other angles and the slow-motion look keep the pre-roll before
+    // their own car's hit (they run replay_take seconds, so starting them earlier would end them before the hit)
+    if (plan.length && Number.isFinite(x.t0)) {
+      const from = x.t0 - R.replay_preroll - (Number(R.replay_lead) || 0);
+      if (from < plan[0].start) { plan[0].len += plan[0].start - from; plan[0].start = from; }
+    }
     const top = [...x.cars.values()].sort((a, b) => b.hit - a.hit);
     const hardest = top[0];
     if (R.replay_smart && !reel && hardest && hardest.hit >= R.replay_slow_impact * 10) {

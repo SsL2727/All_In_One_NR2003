@@ -53,7 +53,8 @@
     return { nums, charters, top, topN: e.topN, lockTop: e.lockTop, raceCharters: own.length > 0, any: nums.length > 0 };
   }
 
-  // the roster: entries = parseLst(...).entries; numOf(file) -> car number | '' ; opts = { guaranteed: [nums], slots, rnd, skipNum }
+  // the roster: entries = parseLst(...).entries; numOf(file) -> car number | '' ; opts = { guaranteed: [nums], slots, rnd, skipNum, exclusive }
+  //   exclusive: only the guaranteed cars are in the pool (an exhibition's field: season/exhibitions.js), however many places there are
   //   slots: AI cars the race takes; skipNum: your own car number (you always start; it takes no AI place)
   // -> { entries (new), report: { slots, pool, locked: [nums in the pool], missing: [guaranteed nums not in the roster], chartersOnly, dropped } }
   function planRoster(entries, numOf, opts) {
@@ -70,6 +71,11 @@
     });
     const seen = new Set(locked.map(i => normNum(numOf(out[i].file))));
     const report = { slots, pool: on.length, locked: [...seen], missing: [...want].filter(n => !seen.has(n)), chartersOnly: false, dropped: 0 };
+    if (opts.exclusive && locked.length) {
+      for (const i of on) if (!locked.includes(i)) { out[i].enabled = false; report.dropped++; }
+      report.pool = on.length - report.dropped; report.exclusive = true; report.chartersOnly = locked.length >= slots;
+      return { entries: out, report };
+    }
     if (!slots || on.length <= slots || !locked.length) return { entries: out, report };     // everyone fits (or nothing to guarantee)
     let keep;
     if (locked.length >= slots) {

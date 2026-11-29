@@ -199,7 +199,8 @@
     const baseline = season.baseline || null;
     const baseRaces = baseline ? (baseline.racesRun || 0) : 0;
     const aliases = opts.aliases || season.aliases || null;
-    const raceList = (season.races || []).map(r => applyAliases(r, aliases));
+    // exhibitions (the Clash, the All-Star Race, an Open: season/exhibitions.js) are stored with the races but award nothing and count for nothing
+    const raceList = (season.races || []).filter(r => !r.exhibition).map(r => applyAliases(r, aliases));
     if (opts.extraRace) raceList.push(applyAliases(opts.extraRace, aliases));
     const drivers = {};
     applyBaseline(drivers, baseline);

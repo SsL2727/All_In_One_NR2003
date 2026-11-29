@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>AI Ownership — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page { max-width: 1040px; padding-bottom: 32px; }
+    .group-title { margin: 18px 2px 8px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
+    .ownership-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+    .owner-card { display: flex; flex-direction: column; }
+    .owner-card .body { display: flex; flex: 1; flex-direction: column; gap: 10px; }
+    .owner-head { display: flex; align-items: center; gap: 10px; }
+    .owner-head h2 { margin: 0; font-size: 14px; }
+    .owner-head .chip { margin-left: auto; }
+    .owner-desc { color: var(--dim); font-size: 12px; line-height: 1.5; }
+    .seg { align-self: flex-start; margin-top: auto; flex-wrap: wrap; }
+    .fixed-owner { margin-top: auto; color: var(--green); font-weight: 700; }
+    .wide { grid-column: 1 / -1; }
+    .owner-card #open-ss { background: #183552; color: #fff; border: 1px solid #3977a8; }
+    .owner-card #open-ss:hover:not(:disabled) { background: #244b70; color: #fff; border-color: #62a8dd; }
+    @media (max-width: 520px) { .ownership-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>🎛️ AI Ownership</h1><span class="grow"></span>
+    <span class="chip plain" id="save-status">Loading…</span>
+  </header>
+  <main class="page">
+    <section class="card hero">
+      <div class="body stack">
+        <div class="big">Choose who controls each part of the AI</div>
+        <div class="muted">Every aspect has its own owner. Each one lists only the apps that really have that feature, plus <b>NR2003</b>: no add-on, the game's own AI does it. Nothing is shared: when one app owns an aspect, the others stand aside for it.</div>
+        <div class="callout info">RaceLab choices are written to SpinMod.ini and apply the next time AIO launches NR2003 through RaceLab. AIMOD and AI Enhanced choices apply right away while they run. An AI Enhanced module you give to AI Enhanced runs as ticked in its own window; one given to anyone else is held off (it may still show ticked there).</div>
+        <div class="callout warn hide" id="active-note">RaceLab is running: RaceLab changes are saved for the next game launch.</div>
+        <div class="chip plain" id="aie-note" style="align-self:flex-start">AI Enhanced is not running.</div>
+      </div>
+    </section>
+    <div id="owners"></div>
+  </main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id), API = window.shl.aiOwnership;
+const OWNER_NAMES = { aimod: 'AIMOD', racelab: 'RaceLab', aie: 'AI Enhanced', native: 'NR2003' };
+// [key, title, tag, { owner: what that choice does }]; the owners shown are the keys of the last object, in that order
+const GROUPS = [
+  ['Racecraft', [
+    ['intensity', 'Driver aggression & racing intensity', 'Racecraft', {
+      aimod: 'AIMOD sets each driver\'s working aggression from the race phase, who he is racing, his damage and his teammates, with a race-long ramp.',
+      native: 'Drivers keep the aggression from their own driver files all race.' }],
+    ['passing', 'Passing & late-race attacks', 'Racecraft', {
+      racelab: 'RaceLab picks passing lanes, draft runs and late-race attacks (Dynamic Passing).',
+      native: 'NR2003\'s own passing logic.' }],
+    ['leaderDefense', 'Leader defense & blocking', 'Racecraft', {
+      racelab: 'RaceLab\'s leader defends: proactive blocks, threat switches and train anchoring, more in the closing laps.',
+      native: 'No added defending: NR2003\'s own behavior.' }],
+    ['awareness', 'Awareness', 'Racecraft', {
+      racelab: 'RaceLab\'s awareness requests: cars react to slow and wrecked cars around them.',
+      aie: 'AI Enhanced Awareness: slow cars move over, leader blocks, sandbagging, drafting teamwork and braking for wrecks, as set in its window.',
+      native: 'NR2003\'s own awareness.' }],
+  ]],
+  ['Superspeedways & drafting', [
+    ['grooves', 'Racing grooves', 'Lines', {
+      racelab: 'RaceLab\'s protected rows: outside, middle and inside rows that cars hold and switch between (lane change settings below).',
+      aie: 'AI Enhanced MultiGroove repaints the racing line so cars use more than one groove.',
+      native: 'NR2003\'s single racing line.' }],
+    ['packStrategy', 'Pack strategy', 'Speedways', {
+      racelab: 'RaceLab\'s superspeedway strategy: when to ride, when to go, with each driver\'s personality.',
+      aie: 'AI Enhanced Single Pack: when the pack splits, the cars ahead of the break slow down and wait for the rest (just for fun).',
+      native: 'No pack strategy: NR2003\'s drafting decisions.' }],
+    ['wake', 'Wake & three-row balance', 'Speedways', {
+      racelab: 'RaceLab tunes the draft wake, balances the three rows and keeps a safe distance drafting through corners.',
+      native: 'NR2003\'s own draft.' }],
+    ['bumpDraft', 'Bump drafting / tandem', 'Speedways', {
+      racelab: 'RaceLab\'s bump drafting: chains, spacing, controlled contact pushes.',
+      aie: 'AI Enhanced tandem drafting: a pusher locks onto the car ahead (settings on the AI Enhanced page).',
+      native: 'No bump drafting help.' }],
+    ['sideDraft', 'Side drafting', 'Speedways', {
+      aie: 'AI Enhanced side drafting: a car alongside slows the other (settings on the AI Enhanced page).',
+      native: 'No side draft effect.' }],
+  ]],
+  ['Traffic & relationships', [
+    ['trafficYield', 'Slower-car traffic yield', 'Traffic', {
+      racelab: 'RaceLab spots off-pace cars and has them yield to faster traffic.',
+      native: 'NR2003\'s own behavior (AIMOD\'s minimum-speed rules still apply when AIMOD runs).' }],
+    ['allies', 'Allies', 'Relationships', {
+      racelab: 'RaceLab ally cooperation: teammates and manufacturers work together and hold back from passing each other.',
+      native: 'No allies.' }],
+    ['rivals', 'Rivals', 'Relationships', {
+      racelab: 'RaceLab rivalries: incidents build rivalries that change how drivers race each other.',
+      aimod: 'AIMOD rivals: rival pairs race each other harder (needs AIMOD racing intensity).',
+      native: 'No rivals.' }],
+  ]],
+  ['Pits', [
+    ['pitRepairs', 'Damage repairs in the pits', 'Pits', {
+      racelab: 'RaceLab\'s pit service: severe-panel assist, body repair rate and rescue of cars stuck pitting for body damage only.',
+      native: 'NR2003\'s own repairs.' }],
+    ['pitVariation', 'Pit stop time variation', 'Pits', {
+      aie: 'AI Enhanced pit adjustments: stop times vary from car to car and stop to stop, as set in its window.',
+      native: 'NR2003\'s own stop times.' }],
+  ]],
+  ['Track & tires', [
+    ['trackGrip', 'Track grip', 'Environment', {
+      aie: 'AI Enhanced environment grip, as set in its window.',
+      native: 'NR2003\'s own grip.' }],
+    ['rubber', 'Rubber build-up', 'Environment', {
+      aie: 'AI Enhanced rubber: the groove gains grip as rubber goes down, as set in its window.',
+      native: 'No rubber build-up.' }],
+    ['longRun', 'Long run spread', 'Tires', {
+      aie: 'AI Enhanced long run spread: cars fall off differently over a run, as set in its window.',
+      native: 'NR2003\'s own tire wear.' }],
+    ['selfSpins', 'Self spins', 'Incidents', {
+      aie: 'AI Enhanced self spins: AI cars can lose it on their own, as set in its window.',
+      native: 'No added spins.' }],
+  ]],
+];
+let S = null, busy = false, saveMessage = '';
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function card([key, title, tag, choices]) {
+  const value = S.ownership[key], owners = Object.keys(choices);
+  return `<article class="card owner-card"><div class="body">
+    <div class="owner-head"><h2>${esc(title)}</h2><span class="chip ${value === 'native' ? 'plain' : 'ok'}">${esc(OWNER_NAMES[value] || tag)}</span></div>
+    <div class="owner-desc">${esc(choices[value] || '')}</div>
+    <div class="seg" role="group" aria-label="${esc(title)} owner">
+      ${owners.map(o => `<button type="button" data-key="${key}" data-owner="${o}" class="${value === o ? 'on' : ''}" ${busy ? 'disabled' : ''}>${OWNER_NAMES[o]}</button>`).join('')}
+    </div>
+  </div></article>`;
+}
+function movedCard() {
+  const follow = S.rowFollow || { on: false, perSide: 2 };
+  const liveGuard = !!(follow.status && follow.status.rejoinGuard && follow.status.draftTrainGuard);
+  const guardReason = follow.status && follow.status.reason;
+  return `<article class="card owner-card wide"><div class="body">
+      <div class="owner-head"><h2>Superspeedway lane-change safety</h2><span class="chip ${follow.on ? 'warn' : liveGuard ? 'ok' : 'warn'}">${follow.on ? 'Group following on' : liveGuard ? 'All lane checks active' : esc(guardReason || 'Waiting for RaceLab')}</span></div>
+      <label class="check"><input type="checkbox" id="prevent-competing-merges" ${follow.on ? '' : 'checked'} ${busy ? 'disabled' : ''}> Prevent competing lane merges (recommended)</label>
+      <div class="owner-desc">Stops nearby cars from following one lane-changing car into the same gap. Regular lane changes use 24 behind / 36 ahead swept-path clearance; a return through FormationRejoin requires 48 behind / 72 ahead, so a failed move waits for a larger opening before rejoining its row. Passing must establish 1.20 route units of its 1.35-unit line shift within 3 seconds.</div>
+      <div class="owner-desc">Drafting boosts and row-movement speed controls remain in SuperSpeedway Adjustments.</div>
+      <button type="button" id="open-ss" style="align-self:flex-start">Open SuperSpeedWay Adjustments</button>
+    </div></article>`;
+}
+function paint() {
+  if (!S) return;
+  $('owners').innerHTML = GROUPS.map(([name, list]) => `<div class="group-title">${esc(name)}</div><section class="ownership-grid">${list.map(card).join('')}${
+    name === 'Superspeedways & drafting' ? movedCard() : ''}${
+    name === 'Pits' ? `<article class="card owner-card"><div class="body">
+      <div class="owner-head"><h2>Pit strategy</h2><span class="chip ok">AIMOD</span></div>
+      <div class="owner-desc">AIMOD plans fuel, tires and pit timing. Its pit strategy and its racing intensity run in one loop, so it is switched on and off on the AIMOD page; switched off there, NR2003 calls its own stops.</div>
+      <div class="fixed-owner">AIMOD · on/off on the AIMOD page</div>
+    </div></article>` : ''}</section>`).join('');
+  $('save-status').textContent = busy ? 'Saving…' : (saveMessage || (S.active ? 'RaceLab running · RaceLab changes apply next launch' : 'Saved'));
+  $('save-status').className = 'chip ' + (S.active ? 'warn' : 'ok');
+  $('active-note').classList.toggle('hide', !S.active);
+  const a = S.aie || {};
+  $('aie-note').textContent = !a.running ? 'AI Enhanced is not running.'
+    : !a.known ? (a.note || 'AI Ownership does not recognise this AI Enhanced build.')
+    : a.held && a.held.length ? 'AI Enhanced is running. Held off by AI Ownership: ' + a.held.join(', ') + '.'
+    : 'AI Enhanced is running. Nothing is held off.';
+  for (const b of $('owners').querySelectorAll('button[data-key]')) b.onclick = () => setOwner(b.dataset.key, b.dataset.owner);
+  const mergeGuard = $('prevent-competing-merges');
+  if (mergeGuard) mergeGuard.onchange = () => {
+    const prevent = mergeGuard.checked;
+    save(() => API.setRowFollow({ on: !prevent }), (r) => { S.rowFollow = r.rowFollow; });
+  };
+  if ($('open-ss')) $('open-ss').onclick = () => window.shl.openSuperspeedwayWindow();
+}
+async function save(fn, apply) {
+  if (busy) return;
+  busy = true; paint();
+  try { const result = await fn(); apply(result); saveMessage = result.message; }
+  catch (e) { saveMessage = 'Could not save: ' + (e.message || e); }
+  finally { busy = false; paint(); }
+}
+const setOwner = (key, owner) => save(() => API.set({ [key]: owner }), (r) => { S.ownership = r.ownership; });
+async function load() {
+  try { S = await API.state(); paint(); }
+  catch (e) { $('save-status').textContent = 'Could not load ownership settings: ' + (e.message || e); }
+}
+load();
+setInterval(async () => { if (busy || !S) return; try { const s = await API.state(); S.aie = s.aie; S.active = s.active; S.ownership = s.ownership; S.rowFollow = s.rowFollow; paint(); } catch (e) { /* the next poll */ } }, 3000);
+</script>
+<script src="ui.js"></script></body>
+</html>

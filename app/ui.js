@@ -7,6 +7,19 @@
     set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* private window / blocked: the page works without it */ } },
   };
   const tabKey = 'ui-tab:' + (location.pathname || '').split('/').pop();
+  const themeKey = 'aio-theme';
+  function initTheme() {
+    const set = (v) => { document.body.dataset.theme = v; store.set(themeKey, v); };
+    set(store.get(themeKey) || 'classic');
+    const header = document.querySelector('.app-header');
+    if (!header || header.querySelector('[data-theme-toggle]')) return;
+    const b = document.createElement('button'); b.className = 'btn sm theme-toggle'; b.dataset.themeToggle = '1'; b.setAttribute('aria-label','Change app appearance');
+    b.title = 'Switch between Classic and Modern appearance';
+    const paint = () => { b.textContent = document.body.dataset.theme === 'modern' ? '◐  Modern' : '◑  Classic'; };
+    b.onclick = () => { set(document.body.dataset.theme === 'modern' ? 'classic' : 'modern'); paint(); };
+    paint();
+    header.appendChild(b);
+  }
 
   function showTab(name) {
     const tabs = [...document.querySelectorAll('.tabs .tab[data-tab]')], panels = [...document.querySelectorAll('.tabpanel[data-panel]')];
@@ -58,5 +71,6 @@
   }
 
   window.ui = { showTab, seg, choices, toast, store };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initTheme); else initTheme();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initTabs); else initTabs();
 })();

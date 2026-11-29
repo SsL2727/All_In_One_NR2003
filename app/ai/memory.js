@@ -31,12 +31,38 @@ const typed = {
   },
   writeU8(a, v) { return this.writeBytes(a, Buffer.from([v & 0xff])); },
   writeI32(a, v) { const b = Buffer.alloc(4); b.writeInt32LE(v | 0, 0); return this.writeBytes(a, b); },
+  // (missing until 1.0.35: racelab/follow.js's lane-change clearance guard called it, threw, and so never applied)
+  writeU32(a, v) { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0, 0); return this.writeBytes(a, b); },
   writeF32(a, v) { const b = Buffer.alloc(4); b.writeFloatLE(v, 0); return this.writeBytes(a, b); },
   writeF64(a, v) { const b = Buffer.alloc(8); b.writeDoubleLE(v, 0); return this.writeBytes(a, b); },
 };
 
 // ── Win32 backend ────────────────────────────────────────────────────────────
 let _bindings = null;
+
+// One process list for every reader in the app (about ten of them poll for NR2003 or AI Enhanced every 0.5-3 s): while a program is not
+// running each attach() used to take its own Toolhelp snapshot. Shared for PROC_TTL_MS; a program that has just started is found that much later.
+const PROC_TTL_MS = 750;
+let _procs = { at: 0, list: [] };
+function processList(k) {
+  const now = Date.now();
+  if (now - _procs.at < PROC_TTL_MS) return _procs.list;
+  const list = [];
+  const snap = k.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap) {
+    try {
+      const e = { dwSize: k.koffi.sizeof(k.PROCESSENTRY32W) };
+      let ok = k.Process32FirstW(snap, e);
+      while (ok) {
+        const exe = String(e.szExeFile);
+        list.push({ pid: e.th32ProcessID, exe, name: exe.toLowerCase() });
+        ok = k.Process32NextW(snap, e);
+      }
+    } finally { k.CloseHandle(snap); }
+  }
+  _procs = { at: now, list };
+  return list;
+}
 
 class Win32Memory {
   // processName may be a string or a function returning one (All In One NR2003's configured exe can change at runtime);
@@ -110,20 +136,12 @@ class Win32Memory {
 
   // pid of the running process with this exe name (the one at preferredPath if several), or 0
   findPid() {
-    const k = this._init();
-    const snap = k.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (!snap) return 0;
     const want = this.processNames.map(n => n.toLowerCase());
     const hits = [];
-    try {
-      const e = { dwSize: k.koffi.sizeof(k.PROCESSENTRY32W) };
-      let ok = k.Process32FirstW(snap, e);
-      while (ok) {
-        const r = want.indexOf(String(e.szExeFile).toLowerCase());
-        if (r >= 0) hits.push({ pid: e.th32ProcessID, r, exe: String(e.szExeFile) });
-        ok = k.Process32NextW(snap, e);
-      }
-    } finally { k.CloseHandle(snap); }
+    for (const p of processList(this._init())) {
+      const r = want.indexOf(p.name);
+      if (r >= 0) hits.push({ pid: p.pid, r, exe: p.exe });
+    }
     if (!hits.length) return 0;
     const best = Math.min(...hits.map(h => h.r));
     const same = hits.filter(h => h.r === best);
@@ -150,6 +168,23 @@ class Win32Memory {
       }
     } finally { k.CloseHandle(snap); }
     return 0;
+  }
+
+  // a module loaded in the attached process (e.g. a mod's DLL): { base, size, path } or null
+  module(name) {
+    if (!this.pid) return null;
+    const k = this._init();
+    const snap = k.CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, this.pid);
+    if (!snap) return null;
+    try {
+      const e = { dwSize: k.koffi.sizeof(k.MODULEENTRY32W) };
+      let ok = k.Module32FirstW(snap, e);
+      while (ok) {
+        if (String(e.szModule).toLowerCase() === String(name).toLowerCase()) return { base: Number(e.modBaseAddr), size: e.modBaseSize, path: String(e.szExePath) };
+        ok = k.Module32NextW(snap, e);
+      }
+    } finally { k.CloseHandle(snap); }
+    return null;
   }
 
   // true when attached (or already was). Re-attaches if the game restarted.
@@ -283,6 +318,7 @@ class FakeMemory {
   attach() { return this.attached; }
   isAlive() { return this.attached; }
   detach() { this.attached = false; }
+  module(name) { return (this.modules && this.modules[String(name).toLowerCase()]) || null; }   // tests: { 'spinmod.dll': { base, size, path } }
   readBytes(addr, n) {
     if (!this.attached || this.failReads) return null;
     const b = Buffer.alloc(n);

@@ -60,20 +60,22 @@
 
   /* drivers table */
   #drivers-head, .drv-row {
-    display: grid; grid-template-columns: 34px 84px 1fr 104px 56px 28px; gap: 6px; align-items: center;
+    display: grid; grid-template-columns: 34px 72px minmax(120px, 1fr) 82px 62px 56px 28px; gap: 6px; align-items: center;
   }
   .po-cell { display: flex; justify-content: center; }
   .po-cell input { width: 15px; height: 15px; cursor: pointer; accent-color: #e8c84a; }
-  body.po-off .po-cell, body.po-off #drivers-head span:nth-child(5) { opacity: 0.3; }
+  body.po-off .po-cell, body.po-off #drivers-head span:nth-child(6) { opacity: 0.3; }
   body.po-off .po-cell input { pointer-events: none; }
   body.mode-manual .top-only { display: none; }
   #drivers-head { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #556; padding: 0 0 4px; }
   #drivers-head span:first-child { text-align: right; padding-right: 4px; }
   #drivers-head span:nth-child(4) { text-align: right; }
-  #drivers-head span:nth-child(5) { text-align: center; }
+  #drivers-head span:nth-child(5), #drivers-head span:nth-child(6) { text-align: center; }
   #drivers { display: flex; flex-direction: column; gap: 4px; }
   .drv-rank { text-align: right; padding-right: 4px; color: #667; font-size: 11px; }
   .drv-row input.pts { text-align: right; }
+  .drv-penalty { padding: 3px 4px; line-height: 1; color: #f18b83; border-color: #613432; background: #261718; font-size: 10px; white-space: nowrap; }
+  .drv-penalty:hover:not(:disabled) { color: #fff; background: #6a2825; border-color: #e0594f; }
   .drv-del { padding: 3px 0; line-height: 1; color: #777; }
   .drv-del:hover:not(:disabled) { color: #e0594f; }
   .drv-err { grid-column: 2 / -1; font-size: 10px; color: #e0594f; margin-top: -2px; }
@@ -257,7 +259,7 @@
       <span class="spacer"></span>
       <span id="session-status" style="font-size:10.5px;color:#556"></span>
     </div>
-    <div id="drivers-head"><span>#</span><span>CAR #</span><span>DRIVER (optional)</span><span>POINTS</span><span title="In the Playoff / Chase">PLAYOFF</span><span></span></div>
+    <div id="drivers-head"><span>#</span><span>CAR #</span><span>DRIVER (optional)</span><span>POINTS</span><span title="Deduct points from this driver's season total">PENALTY</span><span title="In the Playoff / Chase">PLAYOFF</span><span></span></div>
     <div id="drivers"></div>
     <div class="hint">
       Drivers are matched to cars by <b>car number</b>, exactly as NR2003 shows it (<b>01</b> and <b>1</b> are different cars).
@@ -576,6 +578,7 @@ function renderRows(focusIdx) {
       <input type="text" class="num"  maxlength="4"  placeholder="48">
       <input type="text" class="name" maxlength="40" placeholder="Driver name">
       <input type="text" class="pts"  inputmode="decimal" placeholder="0">
+      <button class="drv-penalty" type="button" title="Deduct points from this driver's season total">− PTS</button>
       <label class="po-cell" title="In the Playoff / Chase"><input type="checkbox" class="po"></label>
       <button class="drv-del" title="Remove driver">✕</button>`;
     const [num, name, pts] = el.querySelectorAll('input');
@@ -585,6 +588,20 @@ function renderRows(focusIdx) {
     num.addEventListener('input',  () => { r.number = num.value;  markDirty(); });
     name.addEventListener('input', () => { r.name   = name.value; markDirty(); });
     pts.addEventListener('input',  () => { r.points = pts.value;  markDirty(); });
+    el.querySelector('.drv-penalty').addEventListener('click', () => {
+      if (!r.number.trim()) { window.alert('Add the driver\'s car number before applying a points penalty.'); return; }
+      const raw = window.prompt(`Points to deduct from ${r.name.trim() || `car #${r.number.trim()}`} (current total: ${parsePoints(r.points) ?? 0}):`, '5');
+      if (raw == null || !raw.trim()) return;
+      const amount = parsePoints(raw);
+      if (amount == null || amount <= 0) { window.alert('Enter a positive number of points to deduct.'); return; }
+      const parsedCurrent = parsePoints(r.points);
+      if (r.points.trim() && parsedCurrent == null) { window.alert('Fix the driver\'s current points value before applying a penalty.'); return; }
+      const current = parsedCurrent ?? 0;
+      r.points = String(Math.round((current - amount) * 100) / 100);
+      renderRows(i);
+      markDirty();
+      $('session-status').textContent = `Deducted ${amount} points from ${r.name.trim() || `car #${r.number.trim()}`} — save the Championship to apply`;
+    });
     // Enter on the last row's points → new row, ready to type the next car
     pts.addEventListener('keydown', e => {
       if (e.key === 'Enter' && i === rows.length - 1) { e.preventDefault(); addRow(); }

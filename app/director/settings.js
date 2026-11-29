@@ -46,7 +46,7 @@ const NUM_DEFAULTS = {
   // crash replays and the camera library (RaceVision 1.1.0 beta 2)
   qual_player_cam: 1, live_after_climb_out: 1,
   qual_handoff_m: 300, replay_banner: 1,
-  replay_auto: 1, replay_caution_only: 1, replay_preroll: 4, replay_after: 8, replay_max: 20, replay_within: 120, replay_worthy: 6, replay_angles: 3,
+  replay_auto: 1, replay_caution_only: 1, replay_preroll: 4, replay_lead: 5, replay_after: 8, replay_max: 20, replay_within: 120, replay_worthy: 6, replay_angles: 3,
   replay_take: 8, replay_countdown: 5, reel_angles: 1, replay_drive: 1, replay_overlays: 1, crash_damage: 4, contact_join: 0.5, crash_span: 20, tape_margin: 1,
   // RaceVision 1.2.0: smart slow motion (the game's own 1/2 - 1/17) into and out of the hit, the full-screen TV wipe into a replay,
   // between its angles and back to live, and other overlays out of the way while a replay is on
@@ -57,6 +57,9 @@ const NUM_DEFAULTS = {
   // replay_slow_impact or more (RaceVision's damage units: 0.5 = a crash, 1+ = a big one; All In One NR2003's crash_damage is 10x those)
   highlights: 1, multi_pass_cars: 2, highlight_gap: 180, highlight_bump: 1, bump_run_window: 3, bump_run_depth: 10, highlight_preroll: 6,
   replay_finish: 1, replay_finish_after: 6, reel_highlights: 1, replay_slow_impact: 1.0, superspeedways: 'daytona; talladega',
+  // All In One NR2003: under each caution (after its crash replay), the best highlights since the start or the previous caution, cut short at
+  // one to go; and after the finish replay, a highlights pack of the whole race (only what is still on the game's replay tape)
+  caution_highlights: 1, caution_hl_max: 3, caution_hl_secs: 60, race_pack: 1, race_pack_max: 12, race_pack_secs: 240,
   // blowovers (a mod lets AI cars flip and fly): a car blowover_m above its own height at that spot last lap, moving up or down at blowover_vz m/s
   // or more in the last 3 s, has flipped (0 = off); that crash is worth blowover_bonus more (All In One NR2003's crash score units)
   blowover_m: 4, blowover_vz: 5, blowover_bonus: 30,
@@ -105,6 +108,11 @@ function resolve(raw, enabledCams) {
   out.bump_run_depth = Math.max(1, Math.min(43, Math.round(out.bump_run_depth)));
   out.highlight_preroll = Math.max(1, Math.min(20, out.highlight_preroll));
   out.replay_finish_after = Math.max(0, Math.min(60, out.replay_finish_after));
+  out.replay_lead = Math.max(0, Math.min(20, Number(out.replay_lead) || 0));
+  out.caution_hl_max = Math.max(1, Math.min(10, Math.round(out.caution_hl_max)));
+  out.caution_hl_secs = Math.max(10, Math.min(240, out.caution_hl_secs));
+  out.race_pack_max = Math.max(1, Math.min(40, Math.round(out.race_pack_max)));
+  out.race_pack_secs = Math.max(30, Math.min(1200, out.race_pack_secs));
   out.replay_slow_impact = Math.max(0, out.replay_slow_impact);
   out.cam_hidden = hidden;
   out.stage_laps = list(S.stage_laps).map(Number).filter(n => n > 0);

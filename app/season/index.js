@@ -10,6 +10,7 @@ const http = require('http');
 const Rules = require('./rules');
 const Engine = require('./engine');
 const Entry = require('./entry');
+const Exh = require('./exhibitions');
 const { RaceTracker } = require('./tracker');
 const { SeasonStore } = require('./store');
 const { IncidentWatcher } = require('./incidents');
@@ -164,6 +165,17 @@ class SeasonService {
     if (r && r.ok !== false) this._event({ type: 'setup', text: `Set up for race ${e.index + 1}: ${e.name} (${e.laps} laps${(e.stages || []).length ? ', stages end on ' + e.stages.join(' / ') : ''})${r.distance ? (r.distance.ok ? ', race length set' : ' - race length: ' + r.distance.error) : ''}.` });
     return Object.assign({ event: e }, r || {});
   }
+  // an exhibition's field (season/exhibitions.js) with the drivers' names: { nums, why, dropped, notes, names: { num: name } }
+  exhibitionField(season, event) {
+    let others = [];
+    try { others = this.store.list().filter(m => m.id !== season.id).map(m => this.store.get(m.id)).filter(Boolean); } catch (e) { others = []; }
+    let st = null;
+    try { st = Engine.computeSeason(season); } catch (e) { st = { rows: [] }; }
+    const x = Exh.eligible(season, event, others, st);
+    const names = {};
+    for (const d of st.rows || []) { const n = Entry.normNum(d.number); if (n && !names[n]) names[n] = d.name; }
+    return Object.assign(x, { names });
+  }
   // guaranteed starters for the next race of the active season (season/entry.js): the top N in owner points (when on) and the chartered
   // cars (the scheduled race's own list, else the season's). -> null when nothing is guaranteed
   guaranteedNow() {
@@ -171,6 +183,13 @@ class SeasonService {
     if (!s || this.cfg().enabled === false) return null;
     const e = Entry.entryOf(s);
     const ev = this.nextEvent(s);
+    // an exhibition next: only the cars that qualified are in the field (nobody qualifying: the roster is left as it is)
+    if (ev && ev.kind) {
+      const x = this.exhibitionField(s, ev);
+      if (!x.nums.length) return null;
+      return { nums: x.nums, charters: [], top: [], topN: 0, lockTop: false, raceCharters: false, any: true, exclusive: true, why: x.why, notes: x.notes,
+        track: ev.track || '', event: { index: ev.index, name: ev.name, kind: ev.kind }, season: s.name };
+    }
     if (!e.lockTop && !e.charters.length && !(ev && (ev.charters || []).length)) return null;
     let st = null;
     if (e.lockTop) { try { st = Engine.computeSeason(s); } catch (err) { st = null; } }
@@ -358,6 +377,9 @@ class SeasonService {
     if (!this.counting()) { this._savePending(race, 'The race was not activated for the season (press "Count this race" before or during a race).'); return; }
     this._addIncidents(race);
     this._addCarInfo(race);
+    // the scheduled event this race was: an exhibition awards nothing (season/exhibitions.js)
+    const sched = this.nextEvent(season);
+    if (sched && sched.kind) { race.exhibition = sched.kind; race.eventName = sched.name; }
     const res = this.store.addRace(season.id, race);
     if (!res.ok) { this._savePending(race, res.error); return; }
     if (res.duplicate) {
@@ -382,7 +404,8 @@ class SeasonService {
     this._event({
       type: 'race-scored', season: season.name, track: race.track, winner,
       racesRun: st.racesRun, totalRaces: st.totalRaces, leader: st.leader ? st.leader.name : '',
-      text: `Race ${st.racesRun}/${st.totalRaces} scored — ${race.track}: ${winner} wins. Points leader: ${st.leader ? st.leader.name + ' (' + st.leader.points + ')' : '—'}.${rivalsNote}`,
+      text: race.exhibition ? `${race.eventName || Exh.KINDS[race.exhibition]} (exhibition, no points) saved — ${race.track}: ${winner} wins.${rivalsNote}`
+        : `Race ${st.racesRun}/${st.totalRaces} scored — ${race.track}: ${winner} wins. Points leader: ${st.leader ? st.leader.name + ' (' + st.leader.points + ')' : '—'}.${rivalsNote}`,
     });
     this.liveRace = null; this.liveState = null;
     this._broadcast();
@@ -501,6 +524,7 @@ class SeasonService {
         source: r.source || '', provisional: !!r.provisional, fastestKey: r.fastestKey || null,
         multiplier: rules ? Engine.raceMultiplier(r, rules, { raceNo: (season.baseline ? season.baseline.racesRun || 0 : 0) + i + 1, totalRaces: rules.regularSeasonRaces + (rules.chase.enabled ? rules.chaseRaces : 0) }) : 1,
         pointsMultiplier: r.pointsMultiplier != null ? r.pointsMultiplier : null, stats: r.stats || null, laps: r.laps || 0,
+        exhibition: r.exhibition || '', eventName: r.eventName || '',
       })) : [],
       rules: rules ? { system: rules.system, name: rules.name, finish: rules.finish, stage: rules.stage, fastestLapBonus: rules.fastestLapBonus, fastestLapTopN: rules.fastestLapTopN, lapLedBonus: rules.lapLedBonus, mostLapsLedBonus: rules.mostLapsLedBonus, poleBonus: rules.poleBonus, doublePoints: rules.doublePoints, qualPoints: rules.qualPoints, dropScores: rules.dropScores, chase: rules.chase, regularSeasonRaces: rules.regularSeasonRaces, chaseRaces: rules.chaseRaces } : null,
       pending: this.listPending().length,
@@ -624,6 +648,13 @@ class SeasonService {
     h('cal-references', () => this.references().map(r => ({ id: r.id, name: r.name, races: r.races })));
     h('cal-build', (o) => this.buildSchedule(o || {}));
     h('cal-set', ({ id, schedule }) => afterChange(this.store.setSchedule(id, schedule)));
+    // who makes an exhibition with these rules, right now: { nums, why, dropped, notes, names }
+    h('cal-eligible', ({ id, event }) => {
+      const s = this.store.get(id);
+      if (!s) return { ok: false, error: 'no such season' };
+      const x = this.exhibitionField(s, event || {});
+      return Object.assign({ ok: true }, x);
+    });
     h('cal-nr-series', () => { try { return fs.readdirSync(path.join(this.nrDir(), 'series')).filter(d => fs.statSync(path.join(this.nrDir(), 'series', d)).isDirectory()); } catch (e) { return []; } });
     h('cal-export', ({ id, series }) => {
       const s = this.store.get(id);

@@ -28,15 +28,15 @@
   <span class="chip" id="chip-active">Not running</span>
 </header>
 <nav class="tabs" id="tabs">
-  <button class="tab on" data-tab="main">RaceLab</button>
-  <button class="tab" data-tab="modules">Modules</button>
+  <button class="tab on" data-tab="main">Overview</button>
+  <button class="tab" data-tab="modules">Feature switches</button>
   <button class="tab" data-tab="tires">Tire failures</button>
   <button class="tab" data-tab="damage">Crash damage</button>
-  <button class="tab" data-tab="traffic">Traffic</button>
-  <button class="tab" data-tab="lines">Racing lines</button>
-  <button class="tab" data-tab="rivals">Allies / rivals</button>
+  <button class="tab" data-tab="traffic">On-track safety</button>
+  <button class="tab" data-tab="lines">Passing &amp; rows</button>
+  <button class="tab" data-tab="rivals">Relationships</button>
   <button class="tab" data-tab="career">Career</button>
-  <button class="tab" data-tab="log">Log</button>
+  <button class="tab" data-tab="log">Diagnostics</button>
 </nav>
 <main class="page narrow">
 
@@ -46,7 +46,7 @@
       <label class="switch"><input type="checkbox" id="rl-on"><span class="knob"></span></label>
       <div class="txt">
         <div class="ttl">Launch NR2003 through RaceLab</div>
-        <div class="desc">All In One NR2003's Launch NR2003 starts the game with RaceLab's SpinMod.dll (AI racecraft, tire failures, crash panels or soft body, traffic yield, drafting rows, allies / rivals, Career). The shim, bridge and overlays start as always, and NR2003 Background (if on) attaches to the game as soon as it starts. Starting the game from RaceLab's own window instead loads RaceLab but not All In One NR2003's overlays.</div>
+        <div class="desc">AIO applies the saved choices from AI Ownership before launch. RaceLab always keeps protected drafting rows; aggression, passing, superspeedway behavior, traffic yield and allies / rivals follow the selected owner. RaceLab's tire failures, damage features and Career remain available.</div>
       </div>
     </div>
     <div class="row"><span class="muted">RaceLab folder</span><code id="rl-dir">—</code><button class="btn sm" id="rl-browse">Choose…</button></div>
@@ -67,8 +67,8 @@
 
   <div class="card"><div class="head"><h2>All In One NR2003 alongside RaceLab</h2></div><div class="body stack">
     <div class="small" id="rl-owns"></div>
-    <div class="muted small">While RaceLab runs in the game, All In One NR2003 never steers the same cars twice: with RaceLab's racing lines on, Superspeedway Lines and AI Enhanced's tandem / MultiGroove step aside; with its allies / rivals on, AIMOD's racing intensity and rivals step aside (every driver gets his own aggression back). AIMOD's pit strategy, Race Control, the TV director, the season tracker and the overlays keep running. RaceLab's Career and All In One NR2003's season tracker each keep their own records.</div>
-    <div class="row"><button class="btn sm" id="rl-launcher" title="RaceLab's own window: Schedule Creator, Career, soft-body replays and every setting All In One NR2003 doesn't show">Open RaceLab's launcher</button><button class="btn sm" id="rl-ini">Open SpinMod.ini</button><button class="btn sm" id="rl-folder">Open RaceLab's folder</button></div>
+    <div class="muted small">AIO applies the saved ownership selections whenever it launches RaceLab. Protected rows stay with RaceLab; each other shared AI system follows its selected owner. Changes take effect on the next launch. RaceLab Career and AIO's season tracker keep separate records.</div>
+    <div class="row"><button class="btn sm primary" id="rl-ownership">AI Ownership</button><button class="btn sm" id="rl-launcher" title="RaceLab's own window: Schedule Creator, Career, soft-body replays and every setting All In One NR2003 doesn't show">Open RaceLab's launcher</button><button class="btn sm" id="rl-ini">Open SpinMod.ini</button><button class="btn sm" id="rl-folder">Open RaceLab's folder</button></div>
   </div></div>
 </section>
 
@@ -82,7 +82,17 @@
   </div></div>
 </section>
 <section class="tabpanel" data-panel="traffic"><div class="card"><div class="body" id="f-traffic"></div></div></section>
-<section class="tabpanel" data-panel="lines"><div class="card"><div class="body" id="f-lines"></div></div></section>
+<section class="tabpanel" data-panel="lines">
+  <div class="card"><div class="head"><h2>Late-race passing</h2></div><div class="body stack">
+    <div class="switch-row">
+      <label class="switch"><input type="checkbox" id="rl-final-lap-aggression"><span class="knob"></span></label>
+      <div class="txt"><div class="ttl">Set passing aggression to 100% at the finish</div>
+        <div class="desc">From the moment the leader starts the final laps you pick, every AI driver's pass-attempt chance is 100% to the flag. All In One NR2003 follows NR2003's lap count and switches it on in RaceLab right then (RaceLab's own late-race setting can't go shorter than the final 5% of a race). It applies when RaceLab owns AI passing; safe-move checks still apply. Works right away, no relaunch needed.</div></div>
+    </div>
+    <div class="row">For the final <select id="rl-final-lap-laps"></select></div>
+  </div></div>
+  <div class="card"><div class="body" id="f-lines"></div></div>
+</section>
 <section class="tabpanel" data-panel="rivals"><div class="card"><div class="body" id="f-rivals"></div></div></section>
 <section class="tabpanel" data-panel="career"><div class="card"><div class="head"><h2>RaceLab careers</h2></div><div class="body">
   <div class="muted small" style="margin-bottom:8px">RaceLab's Career runs in the game (Inbox, Garage, sponsors, money). Its schedules come from RaceLab's Schedule Creator (Open RaceLab's launcher). Saves are in RaceLabCareer beside RaceLab.</div>
@@ -132,8 +142,13 @@ function paint() {
   if (S.check) { $('rl-check-res').textContent = S.check.ok ? 'RaceLab supports this EXE' : 'Not supported: RaceLab will not inject'; $('rl-check-res').style.color = S.check.ok ? 'var(--green)' : 'var(--red)'; $('rl-check-out').textContent = S.check.text; $('rl-check-out').classList.remove('hide'); }
   if (document.activeElement !== $('rl-body')) $('rl-body').innerHTML = S.bodyModes.map(m => `<option${m === S.bodyMode ? ' selected' : ''}>${esc(m)}</option>`).join('');
   $('rl-owns').innerHTML = !S.active ? 'RaceLab is not running in the game now: All In One NR2003\'s own AI features run as set.'
-    : `RaceLab is running: racing lines <b>${S.owns.lines ? 'RaceLab' : 'All In One NR2003'}</b>, allies / rivals <b>${S.owns.relationships ? 'RaceLab' : 'All In One NR2003 (AIMOD)'}</b>.`;
+    : `RaceLab is running: protected rows <b>${S.owns.lines ? 'RaceLab' : 'All In One NR2003'}</b>, allies / rivals <b>${S.owns.relationships ? 'RaceLab' : 'All In One NR2003 (AIMOD)'}</b>; AIMOD aggression and pit strategy stay active.`;
   for (const t of ['modules', 'tires', 'damage', 'traffic', 'lines', 'rivals']) paintFields(t);
+  $('rl-final-lap-aggression').checked = !!S.finalLapAggression;
+  $('rl-final-lap-aggression').disabled = !S.found;
+  const fl = $('rl-final-lap-laps');
+  if (!fl.options.length) fl.innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}">${n} lap${n > 1 ? 's' : ''}</option>`).join('');
+  fl.value = String(S.finalLapLaps || 1); fl.disabled = !S.found || !S.finalLapAggression;
   const tb = $('tune');
   if (!tb.contains(document.activeElement)) {
     tb.innerHTML = S.regions.map(r => `<tr><td>${esc(r.replace(/_/g, ' '))}</td><td><input type="number" min="25" max="250" data-r="${r}" data-i="0" value="${S.tuning[r][0]}"></td><td><input type="number" min="25" max="250" data-r="${r}" data-i="1" value="${S.tuning[r][1]}"></td></tr>`).join('');
@@ -144,12 +159,15 @@ function paint() {
 async function refresh() { S = await RL.state(); paint(); }
 async function loadLog() { $('log').textContent = (await RL.log()).join('\n'); $('log').scrollTop = 1e9; }
 $('rl-on').onchange = async () => { S = await RL.enable($('rl-on').checked); paint(); };
+$('rl-final-lap-aggression').onchange = async () => { await RL.setFinalLapAggression($('rl-final-lap-aggression').checked); S = await RL.state(); paint(); };
+$('rl-final-lap-laps').onchange = async () => { await RL.setFinalLapLaps(Number($('rl-final-lap-laps').value)); S = await RL.state(); paint(); };
+document.getElementById('rl-ownership').onclick = () => window.shl.openAiOwnershipWindow();
 function paintRenderer() {
   const r = S.renderer || {}, short = (h) => (h ? h.slice(0, 12) + '…' : 'not found');
   let t = 'rend_dxg.dll ' + short(r.current) + (r.matches ? ' = RaceLab\'s renderer for ' + r.matches : (r.original ? ' (your original)' : ''));
   if (!r.gameExe) t += ' · pick a RaceLab game EXE above to switch';
   else if (r.ok) t += ' · matches ' + r.gameExe;
-  else t += ' · ' + r.gameExe + ' needs ' + short(r.need) + (r.source ? ' (found: ' + r.source.split(/[\\/]/).slice(-3).join('\\') + ')' : ' (not found on this PC: use Pick the file…)');
+  else t += ' · ' + r.gameExe + ' needs ' + short(r.need) + (r.source ? ' (found: ' + r.source.split(/[\\/]/).slice(-3).join('\\') + ')' : r.gameExe === 'NR2003_RaceLabV2.exe' ? ' (not found on this PC: it is the stock renderer with Draw Call Increase on, from the main menu)' : ' (not found on this PC: use Pick the file…)');
   $('rl-rend').textContent = t;
   $('rl-rend-switch').disabled = !r.gameExe || r.ok || !r.source;
   $('rl-rend-pick').disabled = !r.gameExe || r.ok;
@@ -179,5 +197,5 @@ $('rl-launcher').onclick = () => RL.openLauncher();
 $('rl-ini').onclick = () => RL.openFile('ini'); $('rl-folder').onclick = () => RL.openFile('folder'); $('rl-log-open').onclick = () => RL.openFile('log');
 refresh(); setInterval(() => { refresh(); if (tab === 'log') loadLog(); }, 3000);
 </script>
-</body>
+<script src="ui.js"></script></body>
 </html>

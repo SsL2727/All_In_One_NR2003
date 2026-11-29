@@ -343,11 +343,18 @@ class AimodService {
     this._external = false; this._syncCrewServer();
     this._syncWaveLog();
     const h = this._headless();
-    // RaceLab's allies / rivals run in the game: AIMOD's racing intensity & rivals stand aside (the pit strategy keeps running)
+    // Keep AIMOD racecraft and relationship ownership independent; either subsystem can stand aside on its own.
     let rl = false;
     try { rl = !!(this.opts.raceLabOwns && this.opts.raceLabOwns()); } catch (e) { rl = false; }
-    if (rl !== this._rlAgg) { try { this._call('set_external_off', [rl]); this._rlAgg = rl; } catch (e) { /* the next tick */ } }
-    if (rl) this.note = 'RaceLab runs its own allies and rivals in the game: racing intensity & rivals stand aside (pit strategy keeps running).';
+    if (rl !== this._rlRivals) { try { this._call('set_external_rivals_off', [rl]); this._rlRivals = rl; } catch (e) { /* the next tick */ } }
+    let rlRacecraft = false;
+    try { rlRacecraft = !!(this.opts.raceLabOwnsRacecraft && this.opts.raceLabOwnsRacecraft()); } catch (e) { rlRacecraft = false; }
+    if (rlRacecraft !== this._rlAgg) { try { this._call('set_external_off', [rlRacecraft]); this._rlAgg = rlRacecraft; } catch (e) { /* the next tick */ } }
+    if (rl || rlRacecraft) this.note = 'AI Ownership: ' + [
+      rlRacecraft ? 'racing intensity belongs to ' + (this.opts.racecraftOwnerName ? this.opts.racecraftOwnerName() : 'RaceLab') + ', so AIMOD intensity is paused' : 'AIMOD controls racing intensity',
+      rl ? 'rivals belong to ' + (this.opts.rivalsOwnerName ? this.opts.rivalsOwnerName() : 'RaceLab') + ', so AIMOD rivals stand aside' : 'AIMOD controls rivals',
+      'AIMOD controls pit strategy',
+    ].join('; ') + '.';
     this._syncStages();
     this._syncEra();
     if (this.h) {
@@ -412,15 +419,23 @@ class AimodService {
     try { external = !!(this.opts.externalRunning && this.opts.externalRunning()); } catch (e) { external = true; }
     const active = !!(cfg.enabled && cfg.dryRun === false && this.shadow.passthrough && this.attached &&
       this.status && this.status.attached && isDraftTrack && !external);
-    const cars = [];
+    const cars = [], field = [];
     if (active) for (const row of this.rows) {
       const match = /^\s*LAP\s+(\d+)\b/i.exec(String(row && row.next_pit || ''));
       const idx = Number(row && row.idx), lap = Number(row && row.lap);
-      if (!match || !Number.isInteger(idx) || !Number.isFinite(lap)) continue;
-      const plannedLap = Number(match[1]);
-      cars.push({ idx, lap, plannedLap, lapsToPit: plannedLap - lap });
+      const pitLap = /^\s*LAP\s+(\d+)\b/i.exec(String(row && row.last_pit || ''));
+      if (!Number.isInteger(idx)) continue;
+      const plannedLap = match ? Number(match[1]) : null;
+      const lastPitLap = pitLap ? Number(pitLap[1]) : null;
+      const entry = { idx, number: String(row.number == null ? '' : row.number), lap: Number.isFinite(lap) ? lap : 0,
+        out: !!row.out, stops: Number(row.stops) || 0, lastPitLap,
+        plannedLap, lapsToPit: plannedLap != null && Number.isFinite(lap) ? plannedLap - lap : null };
+      field.push(entry);
+      if (plannedLap != null && Number.isFinite(lap)) cars.push({ idx, lap, plannedLap, lapsToPit: plannedLap - lap });
     }
-    return { active, track, cars };
+    const onRoad = active && Array.isArray(this.status && this.status.on_road) ? this.status.on_road.map(Number).filter(Number.isInteger) : [];
+    return { active, track, race: !!(this.status && this.status.race), green: !!(this.status && this.status.race && this.status.flag === 7),
+      lap: Number(this.status && this.status.lap) || 0, cars, field, onRoad };
   }
 
   // everything AIMOD draws over the game (the graphics window): the pit board and the rivals card; null = nothing

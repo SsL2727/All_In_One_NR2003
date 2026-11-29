@@ -29,22 +29,39 @@ module.exports = function (E) {
     }
   };
 
+  // No contact under caution (GhostWhilePacing): from flag 1 (the pace car is out and the field collects behind it) to the green. Flag 0,
+  // the first ~12 s after the yellow comes out, is left alone so the crash itself plays out. Until All In One NR2003 1.0.35 this began at
+  // flag 2, about two minutes into the caution, after the lap where most contact happens.
   P.ManageCollisions = function () {
     const m = this.m;
-    const pacing = this.flag >= 2 && this.flag <= 6;
+    const pacing = this.flag >= 1 && this.flag <= 6;
+    if (!this.ghostedCaution) this.ghostedCaution = new Set();         // cars switched off for contact in this caution
+    let ghosted = 0, reverted = 0;
     for (let i = 0; i <= this.maxIdx; i++) {
       const load = m.U8(A.CarClassLoad + i * A.Ocd);
       if (load === 0) continue;
       const a = A.CarClass + i * A.Ocd;
       const cur = m.U8(a);
-      if ((this.GhostOnPitRoad && this.OnPitRoad(i)) || (this.GhostWhilePacing && pacing)) {
+      const caution = this.GhostWhilePacing && pacing;
+      if ((this.GhostOnPitRoad && this.OnPitRoad(i)) || caution) {
         this.ghostEndWanted.delete(i);
-        if (cur !== 0) m.W8(a, 0);
+        if (cur !== 0) {
+          // a car already switched off this caution that has contact again: NR2003 (or another program) put its value back
+          if (caution && this.ghostedCaution.has(i)) reverted++;
+          m.W8(a, 0);
+          if (caution && !this.ghostedCaution.has(i)) { this.ghostedCaution.add(i); ghosted++; }
+        }
       } else if (cur === 0) {
         let v = this.ghostEndWanted.get(i);
         if (v === undefined) { v = this.Now; this.ghostEndWanted.set(i, v); }
         if (!(this.Now - v < 5.0) || !this.Overlapping(i)) { m.W8(a, load); this.ghostEndWanted.delete(i); }
       }
+    }
+    // say it so it can be checked in race_control.log
+    if (ghosted && !this.ghostCaution) { this.ghostCaution = true; this.revertLogged = false; this.Log(`no contact under caution: ${ghosted} car(s) can no longer touch (flag ${this.flag})`); }
+    if (reverted && !this.revertLogged) { this.revertLogged = true; this.Log(`no contact under caution: ${reverted} car(s) had contact switched back on by something else; switched off again (logged once per caution)`); }
+    if (this.ghostCaution && !pacing && this.ghostEndWanted.size === 0) {
+      this.ghostCaution = false; this.ghostedCaution.clear(); this.Log(`no contact under caution: contact is back for everyone (flag ${this.flag})`);
     }
   };
 

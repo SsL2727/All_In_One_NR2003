@@ -1,0 +1,76 @@
+{
+  "description": "Superspeedway 2 train setup for stock Daytona.\r\nBut works with many other versions of Daytona too. \r\nSide Drafting should make both lines about equal. \n\nRace file: also ends restart tandem drafting - tandem off, environment grip 1.0 (unless set above), and the INI values tandem changes back to the stock Daytona track.ini / papy_ai.ini: ai_drafting_distance = 1.5, ai_dlat_pad = 1, ai_drag_modifier = 1.08, yaw_accel_k1 = 0.017, yaw_accel_k2 = 0.2, ai_grip_modifier = 1.1, ai_line_modifier = 1 (unless set above).",
+  "lap_data_version": 2,
+  "multigroove": {
+    "enabled": false,
+    "left_bound": "race",
+    "right_bound": "minrace",
+    "space_cars": true
+  },
+  "opponent_strength": 100,
+  "settings": {
+    "ai_drafting_distance": 1.2999999523162842,
+    "ai_dlat_pad": 0.5,
+    "ai_drag_modifier": 1.08,
+    "yaw_accel_k1": 0.017,
+    "yaw_accel_k2": 0.2,
+    "ai_grip_modifier": 1.1,
+    "ai_line_modifier": 1,
+    "driver_consistency_to_left_offset_dev": 0.20000000298023224
+  },
+  "special_modes": {
+    "awareness_active": true,
+    "awareness_opts": {
+      "behindMax": 48,
+      "behindMin": 8,
+      "brakeForWrecks": true,
+      "draftingTeamwork": true,
+      "leaderBlocks": true,
+      "leaderBlocksAheadClearance": 15,
+      "leaderBlocksMaxGap": 18,
+      "leaderBlocksMinGap": 5.5,
+      "leaderBlocksMode": 0,
+      "leaderBlocksSpeedThreshold": 0.699999988079071,
+      "minLapsAhead": 1,
+      "moveDirection": 1,
+      "sandbagging": false,
+      "sandbaggingEngineMult": 0.699999988079071,
+      "slowCarsAheadClearance": 12,
+      "slowCarsMoveOver": true,
+      "speedThreshold": 0.5
+    },
+    "side_draft_active": true,
+    "side_draft_opts": {
+      "chsBehind": 0.9800000190734863,
+      "chsLeft": 0.9900000095367432,
+      "chsRight": 0.949999988079071,
+      "engLeft": 0.9900000095367432,
+      "engRight": 0.800000011920929,
+      "latWin": 4,
+      "latWinBak": 2,
+      "lonWinBak": 4.699999809265137,
+      "playerEngScale": 0.4000000059604645,
+      "rearLonWin": 6,
+      "slideAmount": 1
+    },
+    "tandem_active": false,
+    "tandem_opts": {
+      "ablonThr": 7,
+      "adBehindMax": 10,
+      "adBehindMin": 9,
+      "bclonThr": 10,
+      "boostMult": 1.75,
+      "congestionLon": 40,
+      "congestionN": 6,
+      "latThr": 1,
+      "optimizeIni": true,
+      "slowMult": 0
+    }
+  },
+  "env_grip": {
+    "base": 1,
+    "maxrace": 1,
+    "minrace": 1
+  },
+  "auto_keywords": []
+}

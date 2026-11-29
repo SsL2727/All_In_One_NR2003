@@ -168,7 +168,8 @@ class AiEnhancedService {
     this._slowAt = 0; this._aieDue = 0; this._carsT = 0; this._lastSession = 0; this.touched = 0; this.caution = false; this._cautionPut = false;
     this.player.reset(); this.playerWritten = false;
     this.teams.reset(); this.modules.reset(); this.activeModules = []; this.tweaks = null; this.mgMin = null; this.mgMax = null; this._brakeSpans = null;
-    this.pitLaneStatus = { active: false, track: '', staged: [], due: [], ready: [], waiting: [] };
+    this.pitLaneStatus = { active: false, track: '', staged: [], due: [], ready: [], waiting: [], cycle: false, cycleMembers: [], postPit: [] };
+    this.pitCycle = null; this._raceLabPitPaints = []; this._raceLabPitOverlay = new Map(); this._raceLabPitOnly = false;
     this.triggerRuntime = null; this.triggerBaseline = null; this.triggerStatus = { enabled: false, state: 'off', lap: 0, raceLaps: 0, fired: [] };
     this.randomTriggerFolders = new Map();
     this.draftingBounds = null;
@@ -341,17 +342,38 @@ class AiEnhancedService {
   _tickInner() {
     const cfg = this.cfg();
     if (this.host) try { this.host.tick(); } catch (e) { /* ignore */ }
-    if (!cfg.enabled) { this.note = ''; this.originalAieRunning = false; if (this.attached) { this._restoreBytes(); this._restoreIni(); this.shadow.detach(); this.attached = false; } return; }
+    let plan = null;
+    try { plan = this.opts.getPitLanePlan ? this.opts.getPitLanePlan() : null; } catch (e) { plan = null; }
+    const pitOnly = !!(!cfg.enabled && plan && plan.active && plan.race && (plan.green || this.pitCycle) && this._raceLabOwnsLines());
+    if (!cfg.enabled && !pitOnly) {
+      this._raceLabPitPaints = [];
+      if (this.shadow.passthrough && this._raceLabPitOverlay.size) this._writeRaceLabPitLaneOverlay(this.lines);
+      this._resetPitCycle('RaceLab or AIMOD pit plan inactive');
+      this.shadow.passthrough = cfg.dryRun === false;
+      this._raceLabPitOnly = false; this.note = ''; this.originalAieRunning = false;
+      if (this.attached) { this._restoreBytes(); this._restoreIni(); this.shadow.detach(); this.attached = false; }
+      return;
+    }
+    this._raceLabPitOnly = pitOnly;
+    this.shadow.passthrough = pitOnly || cfg.dryRun === false;
     this.originalAieRunning = !!(this.opts.externalRunning && this.opts.externalRunning());
-    this.note = this.originalAieRunning
+    this.note = pitOnly ? 'RaceLab pit-cycle lane protection is active; AI Enhanced engine writes are disabled.' : this.originalAieRunning
       ? `Original AI Enhanced is running. Priority — stats: ${cfg.priority.stats}; race lines: ${cfg.priority.raceLine}; INI: ${cfg.priority.ini}.` : '';
     const m = this.shadow;
     const was = this.attached;
     this.attached = !!m.attach();
     if (!this.attached) { if (was) { journal.gameGone('AIE'); this._forgetGame(); } return; }
     const now = Date.now();
-    if (now - this._slowAt >= SLOW_MS) { this._slowAt = now; this._slow(); try { this._lapKeep(); } catch (e) { /* game gone */ } }
-    if (!this.track || !this.session) { this._restoreBytes(); return; }
+    if (now - this._slowAt >= SLOW_MS) {
+      this._slowAt = now;
+      if (pitOnly) this._pitOnlySlow();
+      else { this._slow(); try { this._lapKeep(); } catch (e) { /* game gone */ } }
+    }
+    if (!this.track || !this.session) {
+      if (pitOnly) { this._raceLabPitPaints = []; if (this._raceLabPitOverlay.size) this._writeRaceLabPitLaneOverlay(this.lines); }
+      else this._restoreBytes();
+      return;
+    }
     if (!this.lines) { this._wantLines(now); return; }
     if (this.boundsState === 'missing' && (this._boundsTries || 0) < 5 && now >= (this._boundsAt || 0) && !this._scanning) this._retryBounds();
     // AI Enhanced's tick: every 25 ms (on a fixed deadline) the cars are read, the factors worked out, and every byte, the player's constants and
@@ -359,30 +381,138 @@ class AiEnhancedService {
     if (now >= this._aieDue) {
       this._aieDue = Math.max(this._aieDue + AIE_TICK_MS, now - AIE_TICK_MS);
       this._readCars(now);
-      if (this.factors) { this._writeBytes(); this._writePlayer(); }
+      if (this.factors && !pitOnly) { this._writeBytes(); this._writePlayer(); }
       this._multigroove();
     } else if (this.originalAieRunning) {               // the original exe is running too and All In One NR2003 comes first: put our values back after it writes
-      if (cfg.priority.stats === 'steelfire' && this.factors) this._writeBytes(false);
+      if (!pitOnly && cfg.priority.stats === 'steelfire' && this.factors) this._writeBytes(false);
       if (cfg.priority.raceLine === 'steelfire') this._multigroove();
     }
   }
 
-  _forgetGame() { this.player.reset(); this.playerWritten = false; if (this.triggerRuntime) { this._restoreTriggerBaseline('NR2003 disconnected'); this.triggerRuntime = null; this.triggerBaseline = null; } this.track = ''; this.session = 0; this.lines = null; this.bounds = null; this.draftingBounds = null; this.boundsState = 'idle'; this.linesState = 'idle'; this.env.setLines(null); this.orig = []; this.last = []; this.factors = null; this.teams.reset(); this.mgMin = null; this.mgMax = null; this._brakeSpans = null; }
+  _pitOnlySlow() {
+    const m = this.shadow;
+    this.trackLen = m.readF32(0xbddf2c) || 0; this.raceUnits = m.readU8(0x8c60d0) || 0;
+    this.boundsScale = scaleFor(m.readU8(0x745044), m.readF32(0x74b110));
+    const name = m.readCString(A.TrackName, 64) || '', session = m.readU8(A.SessionByte) || 0;
+    if (name !== this.track) {
+      this._raceLabPitPaints = [];
+      if (this._raceLabPitOverlay.size) this._writeRaceLabPitLaneOverlay(this.lines);
+      this._resetPitCycle('track changed');
+      this.track = name; this.lines = null; this.bounds = null; this.draftingBounds = null;
+      this.boundsState = 'idle'; this.linesState = name ? 'waiting' : 'idle'; this.linesError = ''; this.linesTries = 0;
+      this._linesAt = Date.now() + 1500; this.mgBuf = null; this.mgRows = null; this._mgDirty = false;
+      const base = m.readCString(A.BaseDir, 260) || '';
+      this.trackDir = this.opts.tracksDir ? this.opts.tracksDir(name, base) : path.join(base, 'tracks', name);
+      this.env.setLines(null);
+      this.log(`RaceLab pit-cycle addon: scanning ${name || 'track'} lap lines`);
+    } else if (this.lines && !this._linesStillThere()) {
+      this._raceLabPitPaints = [];
+      if (this._raceLabPitOverlay.size) this._writeRaceLabPitLaneOverlay(this.lines);
+      this._raceLabPitOverlay.clear(); this._resetPitCycle('lap lines reloaded');
+      this.lines = null; this.bounds = null; this.boundsState = 'idle'; this.linesState = 'waiting';
+      this.linesTries = 0; this._linesAt = Date.now() + 1500; this.env.setLines(null);
+    }
+    this.session = session;
+  }
 
-  // AIMOD plans the stop; AI Enhanced stages the car on maxrace.lp and moves nearby traffic to the outside.
+  _forgetGame() { this.player.reset(); this.playerWritten = false; if (this.triggerRuntime) { this._restoreTriggerBaseline('NR2003 disconnected'); this.triggerRuntime = null; this.triggerBaseline = null; } this._resetPitCycle('game closed'); this._raceLabPitOverlay.clear(); this._raceLabPitPaints = []; this.track = ''; this.session = 0; this.lines = null; this.bounds = null; this.draftingBounds = null; this.boundsState = 'idle'; this.linesState = 'idle'; this.env.setLines(null); this.orig = []; this.last = []; this.factors = null; this.teams.reset(); this.mgMin = null; this.mgMax = null; this._brakeSpans = null; }
+
+  // AIMOD plans the stop; this coordinator stages green-flag pit groups and protects the cars returning from their stops.
+  _pitCycleUpdate(plan) {
+    const field = Array.isArray(plan.field) ? plan.field : [];
+    const rows = new Map(field.map((r) => [Number(r.idx), r]));
+    const onRoad = new Set((plan.onRoad || []).map(Number));
+    const candidates = (plan.cars || []).filter((x) => Number.isFinite(Number(x.lapsToPit)) && Number(x.lapsToPit) <= 2 && Number(x.lapsToPit) >= -1)
+      .filter((x) => { const r = rows.get(Number(x.idx)); return r && !r.out && !onRoad.has(Number(x.idx)); });
+    const activeCars = field.filter((r) => !r.out).length;
+    const threshold = Math.max(3, Math.ceil(activeCars * 0.12));
+    if (this.pitCycle && this.pitCycle.track !== plan.track) this._resetPitCycle('track changed');
+    if (!this.pitCycle && plan.race && plan.green && candidates.length >= threshold) {
+      this.pitCycle = { track: plan.track, startedLap: Number(plan.lap) || 0, startedAt: Date.now(), members: new Map() };
+      this.log(`green pit cycle started on ${plan.track} (lap ${this.pitCycle.startedLap}, ${candidates.length} cars approaching)`);
+    }
+    const cycle = this.pitCycle;
+    if (!cycle || !plan.race) { if (!plan.race) this._resetPitCycle('race ended'); return { active: false, members: new Map(), pitters: new Map(), postPit: new Map(), onRoad }; }
+    const addMember = (item) => {
+      const idx = Number(item.idx), row = rows.get(idx);
+      if (!Number.isInteger(idx) || !row || cycle.members.has(idx) || row.out) return;
+      cycle.members.set(idx, { idx, plannedLap: item.plannedLap != null && Number.isFinite(Number(item.plannedLap)) ? Number(item.plannedLap) : null,
+        baselineStops: Number(row.stops) || 0, baselineLastPitLap: row.lastPitLap != null && Number.isFinite(Number(row.lastPitLap)) ? Number(row.lastPitLap) : null,
+        serviced: false, settled: false, holdLane: null, sawOnRoad: false, lastOnRoadLap: null });
+    };
+    if (plan.green) for (const item of candidates) addMember(item);
+    const pitters = new Map(), postPit = new Map();
+    for (const [idx, member] of cycle.members) {
+      const row = rows.get(idx);
+      if (!row) {
+        if (member.missingAt == null) member.missingAt = Date.now();
+        if (Date.now() - member.missingAt > 30000) member.settled = true;
+        continue;
+      }
+      member.missingAt = null;
+      if (row.out) { member.settled = true; continue; }
+      const lap = Number(row.lap) || 0, road = onRoad.has(idx);
+      if (road) { member.sawOnRoad = true; member.lastOnRoadLap = lap; }
+      const lastPit = row.lastPitLap != null && Number.isFinite(Number(row.lastPitLap)) ? Number(row.lastPitLap) : null;
+      if ((Number(row.stops) || 0) > member.baselineStops || (lastPit != null && (member.baselineLastPitLap == null || lastPit > member.baselineLastPitLap)) || (member.sawOnRoad && !road)) {
+        const newlyServiced = !member.serviced;
+        member.serviced = true;
+        if (member.stopLap == null) member.stopLap = lastPit != null && lastPit > (member.baselineLastPitLap == null ? -1 : member.baselineLastPitLap)
+          ? lastPit : (member.lastOnRoadLap != null ? member.lastOnRoadLap : lap);
+        if (newlyServiced) this.log(`pit-cycle: #${row.number || idx} completed its stop; holding it off maxrace.lp until the cycle clears`);
+      }
+      const currentPlan = row.plannedLap != null && Number.isFinite(Number(row.plannedLap)) ? Number(row.plannedLap) : null;
+      const planCancelled = !member.serviced && !road && member.plannedLap != null &&
+        (lap > member.plannedLap + 3 || (currentPlan != null && currentPlan > member.plannedLap + 3));
+      if (planCancelled) member.settled = true;
+      if (member.serviced && !road && lap >= (Number(member.stopLap) || lap) + 1) member.settled = true;
+      if (member.settled && !member.serviced) continue;
+      if (road) continue;
+      const slot = idx - 2, car = slot >= 0 && slot < NCARS - 1 ? this.cars[slot] : null;
+      if (!car || !Number.isFinite(car.dlong) || !Number.isFinite(car.dlat)) continue;
+      if (member.serviced) {
+        if (!member.holdLane) {
+          const p = Math.min(this.lines ? this.lines.minrace.count - 1 : 0, Math.max(0, Math.ceil(car.dlong / PIT_LANE_CELL)));
+          const mn = this.lines && this.lines.minrace.rec[p * 7 + 3], mx = this.lines && this.lines.maxrace.rec[p * 7 + 3];
+          const mid = Number.isFinite(mn) && Number.isFinite(mx) ? (mn + mx) * 0.5 : car.dlat;
+          member.holdLane = Math.abs(car.dlat - mid) <= Math.abs(car.dlat - (Number.isFinite(mn) ? mn : mid)) ? 'middle' : 'minrace';
+        }
+        postPit.set(slot, { idx, car, lane: member.holdLane });
+      } else pitters.set(slot, { idx, car });
+    }
+    if (cycle.members.size && Array.from(cycle.members.values()).every((m) => m.settled)) {
+      this.log(`green pit cycle complete on ${cycle.track} (lap ${Number(plan.lap) || 0}); released ${cycle.members.size} cars`);
+      this.pitCycle = null;
+      return { active: false, members: new Map(), pitters: new Map(), postPit: new Map(), onRoad };
+    }
+    return { active: true, members: cycle.members, pitters, postPit, onRoad, startedLap: cycle.startedLap };
+  }
+
+  _resetPitCycle(why) {
+    if (this.pitCycle) this.log(`pit-cycle lane protection ended (${why || 'reset'})`);
+    this.pitCycle = null;
+  }
+
   _pitLaneData() {
     const cfg = this.cfg();
     let plan = null;
     try { plan = this.opts.getPitLanePlan ? this.opts.getPitLanePlan() : null; } catch (e) { plan = null; }
     const family = pitLaneFamily(plan && plan.track);
     const sameTrack = !!family && family === pitLaneFamily(this.track);
-    const active = !!(plan && plan.active && cfg.enabled && cfg.dryRun === false && this.shadow.passthrough && family &&
-      !(this.originalAieRunning && cfg.priority.raceLine === 'original'));
-    if (!active) return { active: false, track: this.track || '', staged: [], due: [], ready: [], waiting: [], paints: [] };
+    const raceLabOwns = this._raceLabOwnsLines();
+    const normalAie = !!(cfg.enabled && cfg.dryRun === false && this.shadow.passthrough && !(this.originalAieRunning && cfg.priority.raceLine === 'original'));
+    const dataReady = !!(this.attached && sameTrack && this.lines && this.bounds);
+    const raceLabWindow = !!(plan && plan.race && (plan.green || this.pitCycle));
+    const active = !!(plan && plan.active && family && dataReady && (raceLabOwns ? this.shadow.passthrough && raceLabWindow : normalAie));
+    if (!active) {
+      this._resetPitCycle('AIMOD lane plan unavailable');
+      return { active: false, track: this.track || '', staged: [], due: [], ready: [], waiting: [], paints: [], cycle: false, cycleMembers: [], postPit: [] };
+    }
 
     const L = this.lines;
     const lineCount = sameTrack && L ? Math.min(L.race.count, L.minrace.count, L.maxrace.count) : 0;
     const paintCount = this.bounds ? Math.min(lineCount, this.bounds.count) : 0;
+    const cycle = this._pitCycleUpdate(plan);
     const pitters = new Map(), staged = [], due = [], ready = [], waiting = [];
     for (const item of plan.cars || []) {
       const idx = Number(item && item.idx), lapsToPit = Number(item && item.lapsToPit);
@@ -390,17 +520,27 @@ class AiEnhancedService {
       if (!Number.isInteger(idx) || slot < 0 || slot >= NCARS - 1 || !Number.isFinite(lapsToPit) || lapsToPit > 2) continue;
       staged.push(idx);
       if (lapsToPit <= 1) due.push(idx);  // one lap of margin for AIMOD's slower lap-counter refresh
+      if (cycle.active && cycle.pitters.has(slot)) continue;
+      if (cycle.onRoad.has(idx)) continue;
       const car = this.cars[slot];
       if (!this.attached || !car || !Number.isFinite(car.dlong) || !Number.isFinite(car.dlat)) { waiting.push(idx); continue; }
-      const p = lineCount ? Math.min(lineCount - 1, Math.max(0, Math.ceil(car.dlong / PIT_LANE_CELL))) : -1;
-      const maxLat = p >= 0 ? L.maxrace.rec[p * 7 + 3] : null;
-      const minLat = p >= 0 ? L.minrace.rec[p * 7 + 3] : null;
-      if (maxLat !== null && minLat !== null && Number.isFinite(maxLat) && Number.isFinite(minLat)) {
-        const tolerance = Math.min(3.0, Math.max(1.5, Math.abs(maxLat - minLat) * 0.3));
-        if (Math.abs(car.dlat - maxLat) <= tolerance) ready.push(idx);
-        else waiting.push(idx);
-      } else waiting.push(idx);
       pitters.set(slot, { idx, car });
+    }
+    if (cycle.active) for (const [slot, p] of cycle.pitters) pitters.set(slot, p);
+
+    const isReady = (idx, slot) => {
+      const car = this.cars[slot];
+      if (!car || !L || !lineCount || !Number.isFinite(car.dlong) || !Number.isFinite(car.dlat)) return false;
+      const p = Math.min(lineCount - 1, Math.max(0, Math.ceil(car.dlong / PIT_LANE_CELL)));
+      const maxLat = L.maxrace.rec[p * 7 + 3], minLat = L.minrace.rec[p * 7 + 3];
+      if (!Number.isFinite(maxLat) || !Number.isFinite(minLat)) return false;
+      const tolerance = Math.min(3.0, Math.max(1.5, Math.abs(maxLat - minLat) * 0.3));
+      return Math.abs(car.dlat - maxLat) <= tolerance;
+    };
+    for (let i = staged.length - 1; i >= 0; i--) {
+      const idx = staged[i], slot = idx - 2;
+      if (cycle.onRoad.has(idx) || isReady(idx, slot)) ready.push(idx);
+      else if (!waiting.includes(idx)) waiting.push(idx);
     }
 
     const paints = [];
@@ -422,6 +562,7 @@ class AiEnhancedService {
       };
       const hasRoom = (slot, lane) => {
         const car = this.cars[slot];
+        if (!car) return false;
         const target = laneAt(lane, car.dlong).lat;
         if (!Number.isFinite(target) || Math.abs(target - car.dlat) <= 2.5) return false;
         const mergeDirection = Math.sign(target - car.dlat);
@@ -432,22 +573,17 @@ class AiEnhancedService {
           if (!other || !Number.isFinite(other.dlong) || !Number.isFinite(other.dlat)) continue;
           const gap = Math.abs(wrap(other.dlong - car.dlong));
           if (lane === 'maxrace') {
-            // Maxrace is the inside line. Only a car on the inside/left and
-            // immediately alongside can prevent this merge; traffic to the
-            // right or farther ahead/behind must not hold it out of the lane.
+            // Maxrace is the inside/bottom line. Only traffic immediately to the left can block this merge.
             const towardInside = (other.dlat - car.dlat) * mergeDirection;
             const leftSideClearance = Math.max(8, Math.min(12, Math.max(car.speed || 0, other.speed || 0) * 0.12));
             if (towardInside > 0 && gap <= leftSideClearance) return false;
             continue;
           }
           if (other.speed <= 0.05) continue;
-          // Keep enough room for a controlled lane change without letting a
-          // whole drafting pack block the pit lane for hundreds of metres.
           const clearance = Math.max(10, Math.min(18, Math.max(car.speed || 0, other.speed || 0) * 0.2));
           if (gap > clearance) continue;
           const otherTarget = laneAt(lane, other.dlong).lat;
           if (Number.isFinite(otherTarget) && Math.abs(other.dlat - otherTarget) <= 3.2) return false;
-          // Do not cut across a car already alongside in the lane-change corridor.
           if (other.dlat > lo + 2.4 && other.dlat < hi - 2.4) return false;
         }
         return true;
@@ -455,28 +591,38 @@ class AiEnhancedService {
       const chosen = new Map();
       const add = (slot, lane, priority, distance = 0) => {
         const car = this.cars[slot];
-        if (!car || !Number.isFinite(car.dlong)) return;
-        if (!hasRoom(slot, lane)) return;
-        const center = Math.ceil(car.dlong / PIT_LANE_CELL);
-        const radius = 12;                 // ease lane changes in and out over 36 m instead of snapping in 9 m
+        if (!car || !Number.isFinite(car.dlong) || !hasRoom(slot, lane)) return false;
+        const center = Math.ceil(car.dlong / PIT_LANE_CELL), radius = 12;
         for (let d = -radius; d <= radius; d++) {
           const point = center + d;
           if (point < 0 || point >= paintCount) continue;
-          const prev = chosen.get(point);
-          const strength = Math.max(0, 1 - Math.abs(d) / radius);
+          const prev = chosen.get(point), strength = Math.max(0, 1 - Math.abs(d) / radius);
           if (!prev || priority > prev.priority || (priority === prev.priority && (strength > prev.strength || (strength === prev.strength && distance < prev.distance)))) {
             chosen.set(point, { point, lane, priority, distance, strength });
           }
         }
+        return true;
       };
-      for (const [slot] of pitters) add(slot, 'maxrace', 3);
+      const requestLane = (slot, lane, fallback, priority, distance = 0) => {
+        const car = this.cars[slot];
+        if (!car) return false;
+        if (Math.abs(laneAt(lane, car.dlong).lat - car.dlat) <= 2.5) return true;
+        if (add(slot, lane, priority, distance)) return true;
+        if (fallback && Math.abs(laneAt(fallback, car.dlong).lat - car.dlat) > 2.5) return add(slot, fallback, priority - 1, distance);
+        return false;
+      };
+      if (cycle.active) for (const [slot, p] of cycle.postPit) {
+        requestLane(slot, p.lane || 'middle', p.lane === 'minrace' ? 'middle' : 'minrace', 5);
+      }
+      for (const [slot] of pitters) add(slot, 'maxrace', cycle.active ? 4 : 3);
       if (pitters.size) for (let slot = 0; slot < NCARS - 1; slot++) {
         const car = this.cars[slot];
-        if (!car || !Number.isFinite(car.dlong) || car.speed <= 0.05 || pitters.has(slot)) continue;
+        if (!car || !Number.isFinite(car.dlong) || car.speed <= 0.05 || pitters.has(slot) || (cycle.active && cycle.postPit.has(slot))) continue;
         let nearest = Infinity;
         for (const p of pitters.values()) nearest = Math.min(nearest, Math.abs(wrap(car.dlong - p.car.dlong)));
-        if (nearest <= 30) add(slot, 'minrace', 2, nearest);       // nearest traffic yields only when the outside lane is clear
-        else if (nearest <= 78) add(slot, 'middle', 1, nearest);  // farther traffic eases toward the middle when clear
+        if (cycle.active) for (const p of cycle.postPit.values()) nearest = Math.min(nearest, Math.abs(wrap(car.dlong - p.car.dlong)));
+        if (nearest <= 52) requestLane(slot, 'minrace', 'middle', 3, nearest);
+        else if (nearest <= (cycle.active ? 145 : 78)) requestLane(slot, 'middle', 'minrace', 2, nearest);
       }
       for (const op of chosen.values()) {
         const rec = new Float32Array(7), base = op.point * 7;
@@ -486,17 +632,63 @@ class AiEnhancedService {
           const original = L.race.rec[base + k];
           rec[k] = original + (target - original) * op.strength;
         }
-        if (Number.isFinite(rec[3])) paints.push({ point: op.point, rec });
+        if (Number.isFinite(rec[3])) paints.push({ point: op.point, rec, lane: op.lane, strength: op.strength });
       }
     }
     staged.sort((a, b) => a - b); due.sort((a, b) => a - b); ready.sort((a, b) => a - b); waiting.sort((a, b) => a - b);
-    return { active: true, track: this.track, staged, due, ready, waiting, paints };
+    const cycleMembers = cycle.active ? Array.from(cycle.members.keys()).sort((a, b) => a - b) : [];
+    const postPitIds = cycle.active ? Array.from(cycle.postPit.values(), (p) => p.idx).sort((a, b) => a - b) : [];
+    return { active: true, track: this.track, staged, due, ready, waiting, paints, cycle: !!cycle.active, cycleMembers, postPit: postPitIds };
   }
 
   getPitLaneState() {
     const state = this._pitLaneData();
-    this.pitLaneStatus = { active: state.active, track: state.track, staged: state.staged, due: state.due, ready: state.ready, waiting: state.waiting };
+    this.pitLaneStatus = { active: state.active, track: state.track, staged: state.staged, due: state.due, ready: state.ready, waiting: state.waiting,
+      cycle: !!state.cycle, cycleMembers: state.cycleMembers || [], postPit: state.postPit || [] };
     return this.pitLaneStatus;
+  }
+
+  _raceLabOwnsLines() { try { return !!(this.opts.raceLineOwner && this.opts.raceLineOwner()); } catch (e) { return false; } }
+
+  // RaceLab remains the line owner. Overlay only the pit-cycle lateral and slope fields, preserving its live values everywhere else.
+  _writeRaceLabPitLaneOverlay(L) {
+    if (!L || !this.shadow.passthrough || !this.attached || !L.race || !Array.isArray(this._raceLabPitPaints)) return;
+    const bytes = L.race.count * 28, live = this.shadow.readBytes(L.race.addr, bytes);
+    if (!live) return;
+    const previous = this._raceLabPitOverlay || new Map(), wanted = new Map();
+    for (const op of this._raceLabPitPaints) if (op && Number.isInteger(op.point) && op.point >= 0 && op.point < L.race.count && op.strength > 0) wanted.set(op.point, op);
+    const touched = new Set(), same = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 0.0001;
+    for (const [point, old] of previous) if (!wanted.has(point)) {
+      const o = point * 28, sl = live.readFloatLE(o + 4), lat = live.readFloatLE(o + 12);
+      if (same(sl, old.writtenSlope) && same(lat, old.writtenLat)) {
+        live.writeFloatLE(old.baseSlope, o + 4); live.writeFloatLE(old.baseLat, o + 12); touched.add(point);
+      }
+    }
+    const next = new Map();
+    for (const [point, op] of wanted) {
+      const o = point * 28, mn = L.minrace.rec, mx = L.maxrace.rec;
+      const line = op.lane === 'maxrace' ? mx : op.lane === 'minrace' ? mn : null;
+      const targetSlope = line ? line[point * 7 + 1] : (mn[point * 7 + 1] + mx[point * 7 + 1]) * 0.5;
+      const targetLat = line ? line[point * 7 + 3] : (mn[point * 7 + 3] + mx[point * 7 + 3]) * 0.5;
+      const sl = live.readFloatLE(o + 4), lat = live.readFloatLE(o + 12), old = previous.get(point);
+      const unchanged = old && same(sl, old.writtenSlope) && same(lat, old.writtenLat);
+      const baseSlope = unchanged ? old.baseSlope : sl, baseLat = unchanged ? old.baseLat : lat;
+      const writtenSlope = baseSlope + (targetSlope - baseSlope) * op.strength;
+      const writtenLat = baseLat + (targetLat - baseLat) * op.strength;
+      if (!Number.isFinite(writtenSlope) || !Number.isFinite(writtenLat)) continue;
+      live.writeFloatLE(writtenSlope, o + 4); live.writeFloatLE(writtenLat, o + 12);
+      next.set(point, { baseSlope, baseLat, writtenSlope, writtenLat });
+      if (!same(sl, writtenSlope) || !same(lat, writtenLat)) touched.add(point);
+    }
+    const points = Array.from(touched).sort((a, b) => a - b);
+    for (let i = 0; i < points.length;) {
+      let j = i + 1;
+      while (j < points.length && points[j] <= points[j - 1] + 1) j++;
+      const lo = points[i], hi = points[j - 1] + 1;
+      this.shadow.writeBytes(L.race.addr + lo * 28, live.subarray(lo * 28, hi * 28));
+      i = j;
+    }
+    this._raceLabPitOverlay = next;
   }
 
   // Live car-file metadata shared with AIMOD. Read only; AIMOD may need the rows even when
@@ -520,15 +712,17 @@ class AiEnhancedService {
   _mgCompute() {        // preserve All In One NR2003's pit approach painting and wreck braking on the race line
     const L = this.lines;
     this.mgBuf = null; this.mgMode = ''; this.mgMin = null; this.mgMax = null;
+    this._raceLabPitPaints = [];
+    const raceLabOwns = this._raceLabOwnsLines();
     const cfg = this.cfg();
-    if (L && this.originalAieRunning && cfg.priority.raceLine === 'original') {
+    if (L && this.originalAieRunning && cfg.priority.raceLine === 'original' && !raceLabOwns) {
       this._mgRestore();
       if (this.lapLines) { try { restoreLapLines(this.shadow, L); } catch (e) { /* game gone */ } this.lapLines = null; this.lapTargets = null; }
       this._originalRaceYielded = true;
-      this.pitLaneStatus = { active: false, track: this.track, staged: [], due: [], ready: [], waiting: [] };
+      this.pitLaneStatus = { active: false, track: this.track, staged: [], due: [], ready: [], waiting: [], cycle: false, cycleMembers: [], postPit: [] };
       return;
     }
-    if (this._originalRaceYielded) {
+    if (this._originalRaceYielded && !this._raceLabPitOnly) {
       this._originalRaceYielded = false;
       if (cfg.applyLapData && this.activePreset) {
         const entry = this.presets.get(this.activePreset.id);
@@ -537,7 +731,13 @@ class AiEnhancedService {
       }
     }
     const pitLane = this._pitLaneData();
-    this.pitLaneStatus = { active: pitLane.active, track: pitLane.track, staged: pitLane.staged, due: pitLane.due, ready: pitLane.ready, waiting: pitLane.waiting };
+    this.pitLaneStatus = { active: pitLane.active, track: pitLane.track, staged: pitLane.staged, due: pitLane.due, ready: pitLane.ready, waiting: pitLane.waiting,
+      cycle: !!pitLane.cycle, cycleMembers: pitLane.cycleMembers || [], postPit: pitLane.postPit || [] };
+    if (raceLabOwns) {
+      this._raceLabPitPaints = pitLane.paints || [];
+      this.mgRows = null; this.mgBuf = null; this.mgMin = null; this.mgMax = null; this._mgDirty = false;
+      return;
+    }
     if (!L) return;
     let buf = null;
     const tw = this.tweaks;
@@ -574,11 +774,13 @@ class AiEnhancedService {
 
   _multigroove() {      // every tick: put the line in the game again
     const L = this.lines;
-    if (this.opts.raceLineOwner && this.opts.raceLineOwner()) {     // Superspeedway Lines is painting: it writes the line, on top of ours (raceLineBase)
-      if (L && this.shadow.passthrough && this.attached) this._writeBrakeLines(L);
+    if (this._raceLabOwnsLines()) {
+      if (L && this.shadow.passthrough && this.attached) this._writeRaceLabPitLaneOverlay(L);
       this._mgDirty = false;
       return;
     }
+    if (this._raceLabPitOverlay && this._raceLabPitOverlay.size) { this._raceLabPitPaints = []; this._writeRaceLabPitLaneOverlay(L); }
+    if (this._raceLabPitOnly) { this._mgDirty = false; return; }
     if (!L || !this.mgBuf) { this._mgRestore(); return; }
     this.mgWrites = (this.mgWrites || 0) + 1;
     if (this.shadow.passthrough) {
@@ -606,6 +808,7 @@ class AiEnhancedService {
   }
 
   _mgRestore() {
+    if (this._raceLabPitOverlay && this._raceLabPitOverlay.size) { this._raceLabPitPaints = []; this._writeRaceLabPitLaneOverlay(this.lines); }
     const spans = this._brakeSpans;
     if (spans && this.lines) {
       this.mgMin = null; this.mgMax = null;
@@ -945,6 +1148,9 @@ class AiEnhancedService {
   }
 
   _linesLost(why) {
+    this._raceLabPitPaints = [];
+    if (this._raceLabPitOverlay && this._raceLabPitOverlay.size) this._writeRaceLabPitLaneOverlay(this.lines);
+    this._resetPitCycle('lap lines lost');
     this._unpaint();     // same memory, new session: put our paint back so the lines can be found again
     try { if (this.draftingBounds && this.shadow.passthrough && this.attached) restoreDrafting(this.shadow, this.draftingBounds); } catch (e) { /* game gone */ }
     this.draftingBounds = null;
@@ -955,6 +1161,9 @@ class AiEnhancedService {
 
   _onTrack(name) {
     if (this.triggerRuntime) { this._restoreTriggerBaseline('track changed'); this.triggerRuntime = null; this.triggerBaseline = null; }
+    this._raceLabPitPaints = [];
+    if (this._raceLabPitOverlay && this._raceLabPitOverlay.size) this._writeRaceLabPitLaneOverlay(this.lines);
+    this._resetPitCycle('track changed');
     try { if (this.draftingBounds && this.shadow.passthrough && this.attached) restoreDrafting(this.shadow, this.draftingBounds); } catch (e) { /* game gone */ }
     this.draftingBounds = null;
     this._unpaint();
@@ -1010,8 +1219,7 @@ class AiEnhancedService {
         this.bounds = b; this.boundsState = b ? 'found' : 'missing';
         this._boundsTries = b ? 0 : (this._boundsTries || 0) + 1; this._boundsAt = Date.now() + 8000 * this._boundsTries;
         this.log(b ? `track bounds table found in ${Date.now() - t1} ms (${b.count} rows at 0x${b.addr.toString(16)})` : 'track bounds table NOT found - MultiGroove stays off (it needs it to keep the AI lane limits where they are)');
-        this._applyLapLines();
-        this.applyConfig();
+        if (!this._raceLabPitOnly) { this._applyLapLines(); this.applyConfig(); }
       });
     }).catch((e) => { this._scanning = false; this.linesState = 'waiting'; this.linesError = String(e && e.message || e); this._linesAt = Date.now() + 15000; });
   }
@@ -1026,7 +1234,7 @@ class AiEnhancedService {
       if (track !== this.track || this.lines !== r) return;
       this.bounds = b; this.boundsState = b ? 'found' : 'missing';
       this._boundsTries = b ? 0 : (this._boundsTries || 0) + 1; this._boundsAt = Date.now() + 8000 * this._boundsTries;
-      if (b) { this.log(`track bounds table found on retry in ${Date.now() - t1} ms (${b.count} rows at 0x${b.addr.toString(16)})`); this.applyConfig(); }
+      if (b) { this.log(`track bounds table found on retry in ${Date.now() - t1} ms (${b.count} rows at 0x${b.addr.toString(16)})`); if (!this._raceLabPitOnly) this.applyConfig(); }
       else if (this._boundsTries >= 5) this.log('track bounds table still NOT found after 5 more tries');
     }).catch(() => { this._scanning = false; this.boundsState = 'missing'; this._boundsTries = (this._boundsTries || 0) + 1; this._boundsAt = Date.now() + 15000; });
   }
@@ -1061,7 +1269,9 @@ class AiEnhancedService {
       : { running: !!(mcfg.awareness.enabled && this.lines), status: this.modules.aw.status };
     this.tweaks = caution ? { nudges: [], sets: [], blends: [], brake: null, bound: null, mg: null } : mods;
     this._mgCompute();
-    this.factors = E.map((e, i) => ({ f0: mods.f[i].f0, f1: e.f1 * mods.f[i].f1, f2: e.f2 * mods.f[i].f2 }));
+    // Draft Lines (draftline/index.js): while this writes the stat bytes, the superspeedway line boost is multiplied in here (one writer per byte)
+    const boost = (i) => { try { return this.opts.engineBoost ? (Number(this.opts.engineBoost(i)) || 1) : 1; } catch (e) { return 1; } };
+    this.factors = E.map((e, i) => ({ f0: mods.f[i].f0 * (i < NCARS - 1 ? boost(i) : 1), f1: e.f1 * mods.f[i].f1, f2: e.f2 * mods.f[i].f2 }));
   }
 
   // AI Enhanced's caution test: the pace car's lateral strictly between minrace and maxrace at its point (ceil(dlong / 3), kept inside minrace)
@@ -1082,6 +1292,7 @@ class AiEnhancedService {
   _writeBytes() {
     const m = this.shadow, f = this.factors;
     if (this.originalAieRunning && this.cfg().priority.stats === 'original') { this._restoreStatBytes(); return; }
+    if (this.shadow.passthrough) this._statsAt = Date.now();        // writing into the game (Draft Lines then leaves the engine byte to this)
     let touched = 0;
     const OFF = [A.StatEng, A.StatLo, A.StatHi];
     for (let i = 0; i < NCARS - 1; i++) {
@@ -1100,6 +1311,9 @@ class AiEnhancedService {
     }
     this.touched = touched;
   }
+
+  // true while this is writing the AI stat bytes into the game (the last write under half a second ago)
+  writesStats() { return !!(this.attached && this.shadow.passthrough && !this._raceLabPitOnly && Date.now() - (this._statsAt || 0) < 500); }
 
   // AI Enhanced's slot 43, you: physics constants scaled by your slot's factors (player.js). The INI tab's ai_grip_modifier / ai_drag_modifier
   // are the bases these keep the AI on (AI Enhanced's own cache follows what its INI tab applied)
@@ -1247,11 +1461,6 @@ class AiEnhancedService {
     ipcMain.handle('aie:triggers-save', async (e, deep) => this.saveRaceFile(dialog, deep));
     ipcMain.handle('aie:triggers-load', async () => this.loadRaceFile(dialog));
     ipcMain.handle('aie:triggers-folder', async () => this.chooseTriggerFolder(dialog));
-    ipcMain.handle('aie:editor-state', () => this.getEditorState());
-    ipcMain.handle('aie:editor-apply', (e, edit) => this.applyEditor(edit));
-    ipcMain.handle('aie:editor-rubber', () => this.getEditorRubber());
-    ipcMain.handle('aie:editor-load-line', async (e, name) => this.importEditorLine(dialog, name));
-    ipcMain.handle('aie:editor-save-line', async (e, name) => this.exportEditorLine(dialog, name));
     ipcMain.handle('aie:ini-list', () => this.iniList());
     ipcMain.handle('aie:apply-preset', (e, id) => this.applyPreset(id, 'chosen'));
     ipcMain.handle('aie:set-track-preset', (e, track, id) => this.setTrackPreset(track, id));

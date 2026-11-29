@@ -10,6 +10,8 @@ const gameExe = require('../gameexe');   // the game's process names (RaceLab's 
 const { parseLst, serializeLst, readDriver, driverKey, planOnePerDriver, rosterPath, iniGet } = require('./roster');
 const { Win32Memory } = require('../ai/memory');
 const Entry = require('../season/entry');           // season mode's guaranteed starters (top N owners, chartered cars)
+// who is guaranteed, as one string: a change rewrites the roster (apply and tick must use the same key)
+const guaranteeKey = (g) => (g ? JSON.stringify([g.nums, g.slots, !!g.exclusive]) : '');
 
 const TICK_MS = 3000;
 const DRIVER_TABLE = 14711636, DRIVER_ENTRY = 175;          // NR2003's driver table of the loaded session (first name @0, last name @16)
@@ -96,10 +98,10 @@ class FieldService {
     // than guaranteed cars: the pool is the guaranteed cars only and the game picks among them
     if (g) {
       const r = Entry.planRoster(parsed.entries, (f) => { const d = readDriver(path.join(ctx.carsDir, f)); return d ? d.number : ''; },
-        { guaranteed: g.nums, slots: g.slots, rnd: this.rnd, skipNum: ctx.player ? ctx.player.number : '' });
+        { guaranteed: g.nums, slots: g.slots, rnd: this.rnd, skipNum: ctx.player ? ctx.player.number : '', exclusive: !!g.exclusive });
       parsed = { entries: r.entries, eol: parsed.eol }; gr = r.report;
     }
-    const key = g ? JSON.stringify([g.nums, g.slots]) : '';
+    const key = guaranteeKey(g);
     const text = ours && !reroll && (this.state.key || '') === key ? current : serializeLst(parsed);          // reroll off: the cars picked earlier stay
     this.report = plan ? plan.report : null;
     this.guarantee = g ? Object.assign({}, g, { report: gr }) : null;
@@ -109,7 +111,8 @@ class FieldService {
       try { fs.writeFileSync(ctx.lst, text, 'latin1'); } catch (e) { this.error = 'cannot write the roster: ' + e.message; return false; }
       this.state = { path: ctx.lst, original: base, written: text, key }; this._saveState();
       if (plan) this.log(`${ctx.roster}: ${plan.report.drivers} drivers, one car each` + (plan.report.removed.length ? ` (${plan.report.removed.length} had more than one car)` : '') + (plan.report.playerRemoved.length ? `; none for ${ctx.playerName} (you)` : ''));
-      if (gr) this.log(`${ctx.roster}: ${gr.locked.length} guaranteed car(s) in a pool of ${gr.pool} for ${gr.slots} AI places` + (g.track ? ` (${g.track}: ${g.maxStarters} starters)` : '') + (gr.chartersOnly ? ' - more guaranteed cars than places: the game picks among them' : ''));
+      if (gr && gr.exclusive) this.log(`${ctx.roster}: exhibition field${g.event ? ' (' + g.event.name + ')' : ''}: only the ${gr.locked.length} car(s) that qualified are in the roster`);
+      else if (gr) this.log(`${ctx.roster}: ${gr.locked.length} guaranteed car(s) in a pool of ${gr.pool} for ${gr.slots} AI places` + (g.track ? ` (${g.track}: ${g.maxStarters} starters)` : '') + (gr.chartersOnly ? ' - more guaranteed cars than places: the game picks among them' : ''));
       return true;
     }
     if (!ours || (this.state.key || '') !== key) { this.state = { path: ctx.lst, original: base, written: text, key }; this._saveState(); }
@@ -145,7 +148,7 @@ class FieldService {
       else {
         const ctx = this.context();
         if (ctx.error) return;
-        const g = this._guarantee(ctx), key = g ? JSON.stringify([g.nums, g.slots]) : '';
+        const g = this._guarantee(ctx), key = guaranteeKey(g);
         if (this.state.path !== ctx.lst || (this.state.key || '') !== key) this.apply(false);       // another roster, or who is guaranteed changed
       }
     } catch (e) { this.error = String(e && e.message || e); }

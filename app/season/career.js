@@ -50,6 +50,7 @@ function headToHead(store, a, b) {
     const s = store.get(meta.id);
     if (!s) continue;
     for (const raw of s.races || []) {
+      if (raw.exhibition) continue;                                   // exhibitions count for nothing
       const race = Engine.applyAliases(raw, s.aliases);
       const ea = race.entries.find(e => (e.key || Engine.keyOf(e.name)) === ka), eb = race.entries.find(e => (e.key || Engine.keyOf(e.name)) === kb);
       if (!ea || !eb) continue;

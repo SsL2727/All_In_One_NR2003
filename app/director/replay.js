@@ -14,6 +14,7 @@ const { setSpeed, TP } = require('./tape');
 const TAPE_IDX = TP.Idx;                          // the tape frame showing (0xB8E5A2)
 
 const STRIDE = 0x15B8;
+const TAPE_SAMPLES = 4 * 3600 * 2;              // tape samples kept: 4 hours at two a second
 const PLAYER_SLOT = 0;                           // your car in the camera's car table
 const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -62,9 +63,16 @@ class CrashLog {
     if (this.mem && g > 0 && u32(this.mem, A.ReplayState) === 0) {          // (the tape is sampled live only)
       const ticks = u32(this.mem, A.TapeTicks), rate = tickRate(this.mem);
       if (ticks !== null && this.tape.length && ticks < this.tape[this.tape.length - 1].ticks) this.tape = [];   // a new tape
-      if (ticks !== null && (!this.tape.length || g > this.tape[this.tape.length - 1].g)) {
-        this.tape.push({ g, ticks, rate });
-        while (this.tape.length && g - this.tape[0].g > 600) this.tape.shift();
+      // samples: { g, ticks, rate, cum }. cum = tape time recorded since the first sample, in ticks: the tape's growth, or the game clock once
+      // the tape has stopped growing (a full tape keeps recording and drops its oldest frames, so its length stays the same). Kept for the
+      // whole session (the highlight pack after a race), thinned to one every half second; the newest is always current.
+      const last = this.tape[this.tape.length - 1];
+      if (ticks !== null && (!last || g > last.g)) {
+        const cum = !last ? 0 : last.cum + (ticks > last.ticks ? ticks - last.ticks : Math.max(0, g - last.g) * rate);
+        const s = { g, ticks, rate, cum };
+        if (last && this.tape.length >= 2 && last.g - this.tape[this.tape.length - 2].g < 0.5) this.tape[this.tape.length - 1] = s;   // the newest stays current
+        else this.tape.push(s);
+        if (this.tape.length > TAPE_SAMPLES) this.tape.splice(0, this.tape.length - TAPE_SAMPLES);
       }
     }
     const bySlot = new Map(f.cars.map(c => [c.slot, c]));
@@ -130,10 +138,21 @@ class CrashLog {
     let lo = null, hi = null;
     for (let i = 1; i < this.tape.length; i++) if (this.tape[i - 1].g <= start && this.tape[i].g >= start) { lo = this.tape[i - 1]; hi = this.tape[i]; break; }
     if (!lo || !hi) return null;
-    const q = (start - lo.g) / Math.max(1e-6, hi.g - lo.g), thenTicks = lo.ticks + (hi.ticks - lo.ticks) * q;
+    const q = (start - lo.g) / Math.max(1e-6, hi.g - lo.g), thenCum = lo.cum + (hi.cum - lo.cum) * q;
     const nowTicks = u32(this.mem, A.TapeTicks), rate = tickRate(this.mem);
     if (nowTicks === null || !(rate > 0)) return null;
-    return { back: Math.max(0, (nowTicks - thenTicks) / rate), rate };
+    // the tape time since the last sample: its growth, or the clock when it is full
+    const last = this.tape[this.tape.length - 1], gNow = gameSeconds(this.mem);
+    const nowCum = last.cum + (nowTicks > last.ticks ? nowTicks - last.ticks : Math.max(0, gNow - last.g) * rate);
+    return { back: Math.max(0, (nowCum - thenCum) / rate), rate, length: nowTicks / rate };
+  }
+
+  // seconds back to game second `start` when that moment is still on the game's tape (with tape_margin to spare at both ends), else null
+  onTape(start) {
+    if (!this.mem) return null;
+    const S = this.S(), rate = tickRate(this.mem), len = (u32(this.mem, A.TapeTicks) || 0) / rate - S.tape_margin;
+    const t = this.tapeBack(start), back = t ? t.back : gameSeconds(this.mem) - start;
+    return Number.isFinite(back) && back >= S.tape_margin && back <= len ? back : null;
   }
 
   // the angles of a crash: the cars it hurt, hardest hit first; each { slot, num, name, hitAt, start }

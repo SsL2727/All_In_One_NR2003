@@ -231,7 +231,7 @@ const LISTS = [
 ];
 const RP = [
   ['replay_auto', 'Replay crashes by themselves (1/0)'], ['replay_caution_only', 'Only under caution (1/0)'], ['replay_countdown', 'Countdown before it rolls (s)'], ['replay_worthy', 'Worth a replay from (score)'],
-  ['replay_after', 'Wait after the crash (s)'], ['replay_within', 'Too old after (s)'], ['replay_preroll', 'Start before the hit (s)'], ['replay_max', 'Longest first angle (s)'],
+  ['replay_after', 'Wait after the crash (s)'], ['replay_within', 'Too old after (s)'], ['replay_preroll', 'Start before the hit (s)'], ['replay_lead', 'First angle: this much more before the first contact of the crash (s)'], ['replay_max', 'Longest first angle (s)'],
   ['replay_angles', 'Angles of a multi-car crash'], ['replay_take', 'Each later angle (s)'], ['reel_angles', 'Angles per crash in the reel'], ['replay_drive', 'Watch while driving: pause (1/0)'],
   ['replay_overlays', 'Overlays in replays (1/0)'], ['replay_banner', 'Show replay banner and live countdown (1/0)'], ['crash_damage', 'A crash from damage'], ['contact_join', 'In it from damage'], ['crash_span', 'Crash lasts at most (s)'],
   ['live_after_climb_out', 'Skip the game\'s climb-out replay (1/0)'], ['qual_player_cam', 'Camera for your qualifying run (0 = leave)'],
@@ -239,6 +239,9 @@ const RP = [
   ['replay_smart', 'Smart slow motion: slows into the hit and out of it (1/0)'], ['replay_slow_max', 'Slowest for a big hit (1 = 1/2 ... 16 = 1/17)'],
   ['replay_transition', 'Replay wipe: full-screen TV wipe in, between angles, back to live (1/0)'], ['replay_transition_ms', 'Wipe length (ms, 400 - 5000)'],
   ['hide_companion_overlays', 'Hide other overlays during replays (1/0)'],
+  ['caution_highlights', 'Caution highlights: under each caution, after its crash replay, the best moments since the start or the last caution (1/0)'],
+  ['caution_hl_max', 'Caution highlights: at most this many'], ['caution_hl_secs', 'Caution highlights: at most this long (s; always stops at one to go)'],
+  ['race_pack', 'Race highlights pack after the finish replay (1/0)'], ['race_pack_max', 'Race pack: at most this many moments'], ['race_pack_secs', 'Race pack: at most this long (s)'],
 ];
 const DYN = [
   ['dyn_cams', 'Dynamic cameras on (1/0)'], ['dyn_chance', 'How often (% of the shots that could have one)'],

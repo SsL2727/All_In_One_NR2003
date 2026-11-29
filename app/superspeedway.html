@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>SuperSpeedWay Adjustments — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page { max-width: 1040px; padding-bottom: 32px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-top: 12px; }
+    .ss-card { display: flex; flex-direction: column; }
+    .ss-card .body { display: flex; flex: 1; flex-direction: column; gap: 10px; }
+    .head { display: flex; align-items: center; gap: 10px; }
+    .head h2 { margin: 0; font-size: 14px; }
+    .head .chip { margin-left: auto; }
+    .desc { color: var(--dim); font-size: 12px; line-height: 1.5; }
+    .wide { grid-column: 1 / -1; }
+    .lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .lane { border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .lane b { font-size: 13px; }
+    .lane .count { color: var(--dim); font-size: 12px; }
+    #pass-aggression { width: min(680px, 100%); accent-color: var(--accent); }
+    #pass-aggression-value { margin-left: 8px; color: var(--accent); font-weight: 700; }
+    .row.between { justify-content: space-between; }
+    @media (max-width: 620px) { .lanes { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>🏁 SuperSpeedWay Adjustments</h1><span class="grow"></span>
+    <span class="chip plain" id="save-status">Loading…</span>
+  </header>
+  <main class="page">
+    <section class="card hero">
+      <div class="body stack">
+        <div class="big">Speed and drafting at superspeedways</div>
+        <div class="muted">These apply at every superspeedway: each track whose track.ini says track_type = 4 (Daytona, Talladega, and any other track built as one; a track with no loose track.ini counts when it is named Daytona or Talladega). They apply only under green, and only to AI cars, never yours. The speed boosts raise each AI car's engine value, the value AI Enhanced's drafting modes use, and work with or without AI Enhanced and RaceLab. Boosts that apply to the same car are multiplied together.</div>
+        <div class="chip plain" id="live" style="align-self:flex-start">Waiting for NR2003.</div>
+      </div>
+    </section>
+    <div class="grid" id="cards"></div>
+  </main>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id), DLAPI = window.shl.draftLines, OWN = window.shl.aiOwnership;
+const PCTS = [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25];
+const PCTS5 = PCTS;
+const SECS = [30, 45, 60, 90, 120, 180, 300];
+const LANE_NAMES = { bottom: 'Bottom lane', middle: 'Middle lane', top: 'Top lane' };
+const LANE_DESC = { bottom: 'The inside, next to the maxrace line', middle: 'The middle third of the track', top: 'The outside, next to the minrace line' };
+const ROWS = {
+  packaged: 'RaceLab default: guarded row recovery is checked every 8 seconds.',
+  more: 'Guarded row recovery is checked every 6 seconds.',
+  most: 'Guarded row recovery is checked every 4 seconds.',
+  max: 'Fastest guarded row recovery: checked every 3 seconds. Use the passing aggression slider below for pass attempts.',
+};
+let DL = null, O = null, busy = false, saveMessage = '';
+const pct = (x) => '+' + x + ' %';
+const aggressionName = (v) => v < 20 ? 'Low' : v < 45 ? 'Patient' : v < 65 ? 'RaceLab baseline' : v < 85 ? 'Aggressive' : 'Very aggressive';
+const aggressionLabel = (v) => `${v} / 100 · ${aggressionName(v)}`;
+function sel(id, vals, v, fmt, off) {
+  return `<select id="${id}" ${busy || off ? 'disabled' : ''}>${vals.map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${fmt(x)}</option>`).join('')}</select>`;
+}
+function live() {
+  if (!DL) return 'Loading…';
+  if (!DL.attached) return 'Waiting for NR2003.';
+  if (!DL.superspeedway) return (DL.track ? DL.track + ' is not a superspeedway' : 'No track loaded') + ': waiting for a superspeedway (track_type = 4 in its track.ini).';
+  if (!DL.green) return DL.track + ' · caution or pace laps: no boosts until green.';
+  return DL.track + ' · green · ' + DL.boosted + ' AI cars boosted' + (DL.writing ? '' : ' (through the built-in AI Enhanced)');
+}
+function linesStatus() {
+  if (!DL || !DL.settings.enabled) return 'Off.';
+  if (!DL.active) return 'Not active right now.';
+  const l = (DL.lines || []).filter(n => n >= 2);
+  return l.length ? 'Lines of ' + l.join(', ') + ' cars' : 'No cars in line right now';
+}
+function pullStatus() {
+  if (!DL || !DL.settings.pullOutOn) return 'Off.';
+  if (!DL.active) return 'Not active right now.';
+  return (DL.pullingOut ? DL.pullingOut + ' pulling out now' : 'Nobody pulling out right now') + (DL.pullOuts ? ' · ' + DL.pullOuts + ' pull-outs this session' : '');
+}
+function passStatus() {
+  if (!DL || !DL.settings.pass.on) return 'Off.';
+  if (!DL.active) return 'Not active right now.';
+  return DL.passing ? DL.passing + ' AI cars passing now' : 'Nobody passing right now';
+}
+function randomStatus() {
+  if (!DL || !DL.settings.lanes.enabled || !DL.settings.lanes.random.on) return '';
+  if (!DL.active || DL.nextChangeS < 0) return 'Random amounts start under green.';
+  const now = ['bottom', 'middle', 'top'].map((k, i) => LANE_NAMES[k].split(' ')[0] + ' ' + pct(DL.lanePct[i])).join(' · ');
+  return 'Now: ' + now + ' · next change in ' + DL.nextChangeS + ' s' + (DL.finalLap ? ' (final lap: every 5 s)' : '');
+}
+function laneStatus() {
+  if (!DL || !DL.settings.lanes.enabled) return 'Off.';
+  if (!DL.superspeedway) return 'Waiting for a superspeedway (track_type = 4).';
+  if (!DL.lanesFound) return DL.laneNote || 'This track\'s lanes are not known.';
+  return DL.active ? 'AI cars by lane now: bottom ' + DL.laneCount[0] + ' · middle ' + DL.laneCount[1] + ' · top ' + DL.laneCount[2] : 'Not active right now.';
+}
+function rfStatus() {
+  const st = (O && O.rowFollow && O.rowFollow.status) || {};
+  if (st.rejoinGuard && st.draftTrainGuard) return 'All lane checks active · regular moves 24 behind / 36 ahead; return to row 48 behind / 72 ahead.';
+  if (st.state === 'on') {
+    const s = st.stats || {};
+    return 'Active in NR2003' + (s.moves ? ` · ${s.moves} row moves, ${(s.first || 0) + (s.retryFollow || 0)} cars followed (${s.retryFollow || 0} on a retry)` : '');
+  }
+  return st.reason || 'Waiting for NR2003 with RaceLab.';
+}
+function rtStatus() {
+  const r = O && O.rowTargets;
+  if (!r || !r.on) return 'Off.';
+  if (!(O.ownership && O.ownership.grooves === 'racelab')) return 'Waiting: Racing grooves belongs to ' + ((O.ownership && O.ownership.grooves) || 'another owner') + ' in AI Ownership.';
+  return r.status && r.status.reason ? r.status.reason : 'Waiting for NR2003 with RaceLab.';
+}
+function qrStatus() {
+  const q = O && O.quickRows;
+  if (!q || !q.on) return 'Off.';
+  return q.status && q.status.reason ? q.status.reason : 'Waiting for NR2003 with RaceLab.';
+}
+function finishStatus() {
+  const f = O && O.finish;
+  if (!O || !O.finalLapAggression) return 'Off.';
+  return f && f.reason ? f.reason : 'Waiting for NR2003 with RaceLab.';
+}
+function paint() {
+  if (!DL) return;
+  const s = DL.settings, L = s.lanes;
+  const rows = !!(O && O.ownership && O.ownership.grooves === 'racelab'), RF = (O && O.rowFollow) || { on: false, perSide: 2 };
+  const pa = O && Number.isFinite(Number(O.passingAggression)) ? Number(O.passingAggression) : 90;
+  const QR = (O && O.quickRows) || { on: false, seconds: 15 };
+  const RT = (O && O.rowTargets) || { on: false, minS: 60, maxS: 180, spread: 3 };
+  const passOwned = !!(O && O.ownership && O.ownership.passing === 'racelab');
+  const laneBox = (k) => `<div class="lane">
+      <label class="check"><input type="checkbox" data-lane="${k}" ${L[k].on ? 'checked' : ''} ${busy || !L.enabled ? 'disabled' : ''}> <b>${LANE_NAMES[k]}</b></label>
+      <div class="desc">${LANE_DESC[k]}</div>
+      <div>${sel('lp-' + k, PCTS, L[k].pct, pct, !L.enabled || !L[k].on || L.random.on)}</div>
+      <div class="count" id="lc-${k}"></div>
+    </div>`;
+  $('cards').innerHTML = `
+    <article class="card ss-card"><div class="body">
+      <div class="head"><h2>Draft lines: longer lines go faster</h2><span class="chip ${s.enabled ? 'ok' : 'plain'}">${s.enabled ? 'On' : 'Off'}</span></div>
+      <label class="check"><input type="checkbox" id="dl-on" ${s.enabled ? 'checked' : ''} ${busy ? 'disabled' : ''}> Longer lines go faster</label>
+      <div class="desc">Cars running nose to tail in one line go a little faster the longer the line is. Every car in the line gets it, the leader too.</div>
+      <div class="desc">A 2-car line gets ${sel('dl-min', PCTS, s.minPct, pct, !s.enabled)}, rising to ${sel('dl-max', PCTS, s.maxPct, pct, !s.enabled)} for a line of ${sel('dl-full', [4, 5, 6, 7, 8, 10, 12, 15], s.fullLine, x => x + ' cars', !s.enabled)} or more.</div>
+      <div class="muted small" id="st-lines">${linesStatus()}</div>
+    </div></article>
+    <article class="card ss-card"><div class="body">
+      <div class="head"><h2>Pull-out boost</h2><span class="chip ${s.pullOutOn ? 'ok' : 'plain'}">${s.pullOutOn ? 'On' : 'Off'}</span></div>
+      <label class="check"><input type="checkbox" id="po-on" ${s.pullOutOn ? 'checked' : ''} ${busy ? 'disabled' : ''}> Boost a car that pulls out of a line</label>
+      <div class="desc">A car that moves out from behind the car it was tucked in behind gets ${sel('dl-po', PCTS5, s.pullOutPct, pct, !s.pullOutOn)} for ${sel('dl-pot', [1000, 2000, 3000, 4000, 5000, 8000], s.pullOutMs, x => x / 1000 + ' s', !s.pullOutOn)}, or until it tucks in behind a car again. It doesn't add to the line boost: the car gets whichever is bigger.</div>
+      <div class="muted small" id="st-pull">${pullStatus()}</div>
+    </div></article>
+    <article class="card ss-card wide"><div class="body">
+      <div class="head"><h2>Passing boost</h2><span class="chip ${s.pass.on ? 'ok' : 'plain'}">${s.pass.on ? 'On' : 'Off'}</span></div>
+      <label class="check"><input type="checkbox" id="pa-on" ${s.pass.on ? 'checked' : ''} ${busy ? 'disabled' : ''}> Boost a car that is passing</label>
+      <div class="desc">A car alongside a car in the next lane, and faster than it, gets ${sel('pa-pct', PCTS5, s.pass.pct, pct, !s.pass.on)} until it is past, for at most ${sel('pa-ms', [3000, 4000, 6000, 8000, 10000], s.pass.maxMs, x => x / 1000 + ' s', !s.pass.on)} at a time (so two cars side by side don't keep it). It adds to the line and lane boosts.</div>
+      <div class="desc">The most any car can get from all the boosts together: ${sel('tot-cap', [4, 5, 6, 8, 10, 15, 20, 25], s.maxTotalPct, pct, false)}</div>
+      <div class="muted small" id="st-pass">${passStatus()}</div>
+    </div></article>
+    <article class="card ss-card wide"><div class="body">
+      <div class="head"><h2>Lane speed boost</h2><span class="chip ${L.enabled ? 'ok' : 'plain'}">${L.enabled ? 'On' : 'Off'}</span></div>
+      <label class="check"><input type="checkbox" id="ln-on" ${L.enabled ? 'checked' : ''} ${busy ? 'disabled' : ''}> Boost cars by the lane they run in</label>
+      <div class="desc">The track between its maxrace (inside) and minrace (outside) lines is split into three equal lanes. Switch on a lane and pick its boost; every AI car running in that lane gets it.</div>
+      <div class="lanes">${['bottom', 'middle', 'top'].map(laneBox).join('')}</div>
+      <label class="check"><input type="checkbox" id="rn-on" ${L.random.on ? 'checked' : ''} ${busy || !L.enabled ? 'disabled' : ''}> Random amounts</label>
+      <div class="desc">Each lane that is switched on gets a random boost from ${sel('rn-min', PCTS, L.random.minPct, pct, !L.enabled || !L.random.on)} to ${sel('rn-max', PCTS, L.random.maxPct, pct, !L.enabled || !L.random.on)}, picked again at a random time ${sel('rn-mins', SECS, L.random.minS, x => x + ' s', !L.enabled || !L.random.on)} to ${sel('rn-maxs', SECS.concat([600]), L.random.maxS, x => x + ' s', !L.enabled || !L.random.on)} after the last change (never sooner than 30 s). On the final lap it changes every 5 s.</div>
+      <div class="muted small" id="st-random">${randomStatus()}</div>
+      <div class="muted small" id="st-lanes">${laneStatus()}</div>
+    </div></article>
+    <article class="card ss-card wide"><div class="body">
+      <div class="head"><h2>RaceLab superspeedway passing aggression</h2><span class="chip ${passOwned ? 'ok' : 'warn'}">${passOwned ? 'RaceLab controls passing' : 'RaceLab does not control passing'}</span></div>
+      <label for="pass-aggression"><b>Pass attempt aggression</b><output id="pass-aggression-value">${aggressionLabel(pa)}</output></label>
+      <input type="range" id="pass-aggression" min="0" max="100" step="1" value="${pa}" ${busy || !O ? 'disabled' : ''} aria-label="RaceLab superspeedway passing aggression">
+      <div class="row between muted small"><span>Patient</span><span>Very aggressive</span></div>
+      <div class="desc">This controls RaceLab's actual passing attempt chance, not just how often cars change rows. 50 matches RaceLab's packaged attempt settings; 90 is the new aggressive default. Higher values make drivers try more often when a target is available. RaceLab also spreads its protected rows evenly across the field, so the pack can build three lines instead of concentrating most cars in one. Attacks still require a valid closing target and a clear swept path. Changes apply the next time AIO launches NR2003 through RaceLab.</div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" id="fin-on" ${O && O.finalLapAggression ? 'checked' : ''} ${busy || !O ? 'disabled' : ''}> <b>100% passing aggression at the finish</b></label>
+      <div class="row">For the final ${sel('fin-laps', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], (O && O.finalLapLaps) || 1, x => x + (x > 1 ? ' laps' : ' lap'), !O || !(O && O.finalLapAggression))}</div>
+      <div class="desc">From the moment the leader starts the final laps you pick, every AI driver's pass-attempt chance is 100% to the flag. All In One NR2003 follows NR2003's lap count and switches it on in RaceLab right then (RaceLab's own late-race setting can't go shorter than the final 5% of a race). Works at every track, not only superspeedways. Safe-move checks still apply. Works right away, no relaunch needed.</div>
+      <div class="muted small" id="st-finish">${finishStatus()}</div>
+      ${passOwned ? '' : '<div class="callout info">Choose RaceLab for “Passing & late-race attacks” in AI Ownership to use this setting.</div>'}
+    </div></article>
+    <article class="card ss-card wide"><div class="body">
+      <div class="head"><h2>Protected-row lane movement</h2><span class="chip plain">${rows ? 'RaceLab rows' : 'Not in use'}</span></div>
+      ${rows ? '' : '<div class="callout info">These apply only while Racing grooves belongs to RaceLab in AI Ownership.</div>'}
+      <div class="desc">${ROWS[(O && O.laneChanges) || 'more']} AIO widens RaceLab's verified lane-change swept-path clearance to 24 route units behind and 36 ahead; RaceLab continues checking the full path during the move. Automatic outside-row recruitment is disabled because the balanced three-row split already populates every lane. Clear pass attempts remain enabled. Applies while AIO is running NR2003 through RaceLab.</div>
+      <div class="seg" role="group" aria-label="Lane changes in protected rows">
+        ${['packaged', 'more', 'most', 'max'].map(l => `<button type="button" data-rows="${l}" class="${((O && O.laneChanges) || 'more') === l ? 'on' : ''}" ${busy || !O ? 'disabled' : ''}>${{ packaged: 'RaceLab default', more: 'More', most: 'Most', max: 'Max' }[l]}</button>`).join('')}
+      </div>
+      <label class="check"><input type="checkbox" id="pr-on" ${O && O.protectedAllRace ? 'checked' : ''} ${busy || !O ? 'disabled' : ''}> Protected rows stay on for the whole race</label>
+      <div class="desc">RaceLab normally releases the rows near the end of the race (its "Opening protection to" fraction, which it never lets go past 90%). With this on the rows hold to the checkered flag: your own fraction comes back when you switch it off. The settling lap after each restart still applies. AIO writes it into RaceLab's settings the next time it launches NR2003 through RaceLab, and also sets RaceLab's live window to 100% while NR2003 runs. If you restart a race, AIO also corrects RaceLab's lap count (RaceLab keeps counting from the last run, which ended the rows early).</div>
+      <label class="check"><input type="checkbox" id="qr-on" ${QR.on ? 'checked' : ''} ${busy || !O ? 'disabled' : ''}> Rows a few seconds into lap 1</label>
+      <div class="row">Rows taken ${sel('qr-secs', [5, 10, 15, 20, 30, 45, 60], QR.seconds, x => x + ' s', !QR.on || !O)} after the green flag</div>
+      <div class="desc">RaceLab picks which car goes in which protected row from where the cars are after a full settle lap. With this on, All In One NR2003 follows NR2003's green flag and has RaceLab pick the rows this many seconds into the first lap instead, once the field has strung out single and double file. Restarts keep their settle lap. Works right away, no relaunch needed.</div>
+      <div class="muted small" id="st-qr">${qrStatus()}</div>
+      <label class="check"><input type="checkbox" id="rt-on" ${RT.on ? 'checked' : ''} ${busy || !O ? 'disabled' : ''}> Random row targets (rows fill and empty through the race)</label>
+      <div class="row">A new split every ${sel('rt-min', [30, 45, 60, 90, 120, 180, 300], RT.minS, x => x + ' s', !RT.on || !O)} to ${sel('rt-max', [60, 90, 120, 180, 240, 300, 450, 600], RT.maxS, x => x + ' s', !RT.on || !O)}, each row up to ${sel('rt-spread', [1, 2, 3, 4, 5, 6, 8], RT.spread, x => x + (x === 1 ? ' car' : ' cars'), !RT.on || !O)} more or fewer</div>
+      <div class="desc">RaceLab's row targets say how many cars the outside, middle and inside protected rows hold (Row targets in RaceLab's settings). It plans them at the formation and then keeps the rows that full, moving cars across when a row is more than two off. With this on, All In One NR2003 gives RaceLab a new split now and then under green: the same number of cars, each row within the number of cars above of RaceLab's own plan, so rows grow and shrink and cars move between them by RaceLab's own rules. RaceLab's own split comes back under caution, for the last two laps and when this is off; a restart's new plan is the new base.</div>
+      <div class="muted small" id="st-rt">${rtStatus()}</div>
+      <label class="check"><input type="checkbox" id="rf-on" ${RF.on ? 'checked' : ''} ${busy || !O ? 'disabled' : ''}> Let nearby cars follow a row change (can create competing merges)</label>
+      <div class="desc">Keep this off to prevent nearby cars from following one mover toward the same gap. When enabled and a car switches rows, the nearest
+        ${sel('rf-per', [1, 2, 3, 4], RF.perSide, x => String(x), !RF.on || !O)}
+        cars ahead and behind it in its old row follow it into the new row, including the car bump drafting with it. A car only follows when its whole path to the new row is clear (12 behind, 18 ahead); a blocked car gets more tries for 2.5 seconds. Applies live while NR2003 runs with RaceLab.</div>
+      <div class="muted small">AIO also keeps RaceLab's settling laps at 1 or more, so rows are relearned from where cars settle after the start and each restart instead of steering cars across the pack to old rows.</div>
+      <div class="muted small" id="st-rf">${rfStatus()}</div>
+    </div></article>`;
+  paintStatus();
+  const on = (id, fn) => { const e = $(id); if (e) e.onchange = fn; };
+  on('dl-on', () => setDraft({ enabled: $('dl-on').checked }));
+  on('dl-min', () => { const v = Number($('dl-min').value); setDraft({ minPct: v, maxPct: Math.max(v, Number($('dl-max').value)) }); });
+  on('dl-max', () => { const v = Number($('dl-max').value); setDraft({ maxPct: v, minPct: Math.min(v, Number($('dl-min').value)) }); });
+  on('dl-full', () => setDraft({ fullLine: Number($('dl-full').value) }));
+  on('po-on', () => setDraft({ pullOutOn: $('po-on').checked }));
+  on('dl-po', () => setDraft({ pullOutPct: Number($('dl-po').value) }));
+  on('dl-pot', () => setDraft({ pullOutMs: Number($('dl-pot').value) }));
+  on('ln-on', () => setDraft({ lanes: { enabled: $('ln-on').checked } }));
+  for (const k of ['bottom', 'middle', 'top']) on('lp-' + k, () => setDraft({ lanes: { [k]: { pct: Number($('lp-' + k).value) } } }));
+  on('pa-on', () => setDraft({ pass: { on: $('pa-on').checked } }));
+  on('pa-pct', () => setDraft({ pass: { pct: Number($('pa-pct').value) } }));
+  on('pa-ms', () => setDraft({ pass: { maxMs: Number($('pa-ms').value) } }));
+  on('tot-cap', () => setDraft({ maxTotalPct: Number($('tot-cap').value) }));
+  const passAggression = $('pass-aggression');
+  if (passAggression) {
+    passAggression.oninput = () => { $('pass-aggression-value').textContent = aggressionLabel(Number(passAggression.value)); };
+    passAggression.onchange = () => save(() => OWN.setPassingAggression(Number(passAggression.value)), (r) => { O.passingAggression = r.passingAggression; });
+  }
+  on('rn-on', () => setDraft({ lanes: { random: { on: $('rn-on').checked } } }));
+  on('rn-min', () => { const v = Number($('rn-min').value); setDraft({ lanes: { random: { minPct: v, maxPct: Math.max(v, Number($('rn-max').value)) } } }); });
+  on('rn-max', () => { const v = Number($('rn-max').value); setDraft({ lanes: { random: { maxPct: v, minPct: Math.min(v, Number($('rn-min').value)) } } }); });
+  on('rn-mins', () => { const v = Number($('rn-mins').value); setDraft({ lanes: { random: { minS: v, maxS: Math.max(v, Number($('rn-maxs').value)) } } }); });
+  on('rn-maxs', () => { const v = Number($('rn-maxs').value); setDraft({ lanes: { random: { maxS: v, minS: Math.min(v, Number($('rn-mins').value)) } } }); });
+  // read the control before save() repaints it (the repaint draws the old value back)
+  on('fin-on', () => { const v = $('fin-on').checked; save(() => OWN.setFinalLap(v), (r) => { O.finalLapAggression = r.finalLapAggression; O.finalLapLaps = r.finalLapLaps; }); });
+  on('fin-laps', () => { const v = Number($('fin-laps').value); save(() => OWN.setFinalLapLaps(v), (r) => { O.finalLapLaps = r.finalLapLaps; }); });
+  const rtSave = (p) => save(() => OWN.setRowTargets(p), (r) => { O.rowTargets = Object.assign({}, r.rowTargets, { status: r.status }); });
+  on('rt-on', () => rtSave({ on: $('rt-on').checked }));
+  on('rt-min', () => rtSave({ minS: Number($('rt-min').value) }));
+  on('rt-max', () => rtSave({ maxS: Number($('rt-max').value) }));
+  on('rt-spread', () => rtSave({ spread: Number($('rt-spread').value) }));
+  on('qr-on', () => { const v = $('qr-on').checked; save(() => OWN.setQuickRows({ on: v }), (r) => { O.quickRows = Object.assign({}, r.quickRows, { status: r.status }); }); });
+  on('qr-secs', () => { const v = Number($('qr-secs').value); save(() => OWN.setQuickRows({ seconds: v }), (r) => { O.quickRows = Object.assign({}, r.quickRows, { status: r.status }); }); });
+  on('pr-on', () => { const v = $('pr-on').checked; save(() => OWN.setProtected(v), (r) => { O.protectedAllRace = r.protectedAllRace; }); });
+  for (const b of document.querySelectorAll('input[data-lane]')) b.onchange = () => setDraft({ lanes: { [b.dataset.lane]: { on: b.checked } } });
+  for (const b of document.querySelectorAll('button[data-rows]')) b.onclick = () => save(() => OWN.setLanes(b.dataset.rows), (r) => { O.laneChanges = r.laneChanges; });
+  on('rf-on', () => { const v = $('rf-on').checked; save(() => OWN.setRowFollow({ on: v }), (r) => { O.rowFollow = Object.assign({}, r.rowFollow, { status: r.status }); }); });
+  on('rf-per', () => { const v = Number($('rf-per').value); save(() => OWN.setRowFollow({ perSide: v }), (r) => { O.rowFollow = Object.assign({}, r.rowFollow, { status: r.status }); }); });
+}
+// the live lines only (a poll does not rebuild the cards, so an open list is not closed under the mouse)
+function paintStatus() {
+  $('live').textContent = live();
+  $('save-status').textContent = busy ? 'Saving…' : (saveMessage || 'Saved');
+  const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+  set('st-lines', linesStatus()); set('st-pull', pullStatus()); set('st-lanes', laneStatus()); set('st-rf', rfStatus());
+  set('st-pass', passStatus()); set('st-finish', finishStatus()); set('st-qr', qrStatus()); set('st-rt', rtStatus()); set('st-random', randomStatus());
+  const act = DL && DL.active && DL.lanesFound;
+  ['bottom', 'middle', 'top'].forEach((k, i) => set('lc-' + k, act ? DL.laneCount[i] + ' AI cars here now' + (DL.settings.lanes[k].on ? ' · ' + pct(DL.lanePct[i]) : '') : ''));
+}
+async function save(fn, apply) {
+  if (busy) return;
+  busy = true; paint();
+  try { const r = await fn(); apply(r); saveMessage = 'Saved'; }
+  catch (e) { saveMessage = 'Could not save: ' + (e.message || e); }
+  finally { busy = false; paint(); }
+}
+const setDraft = (p) => save(() => DLAPI.set(p), (r) => { DL = r; });
+async function load() {
+  try { O = await OWN.state(); } catch (e) { O = null; }
+  try { DL = await DLAPI.state(); paint(); }
+  catch (e) { $('save-status').textContent = 'Could not load: ' + (e.message || e); }
+}
+load();
+setInterval(async () => {
+  if (busy || !DL) return;
+  try { DL = await DLAPI.state(); } catch (e) { /* the next poll */ }
+  let full = false;
+  try {
+    const o = await OWN.state();
+    if (!O || (O.ownership && o.ownership && (O.ownership.grooves !== o.ownership.grooves || O.ownership.passing !== o.ownership.passing)) || O.laneChanges !== o.laneChanges || O.passingAggression !== o.passingAggression || O.finalLapAggression !== o.finalLapAggression || JSON.stringify([O.quickRows && O.quickRows.on, O.quickRows && O.quickRows.seconds, O.rowTargets && [O.rowTargets.on, O.rowTargets.minS, O.rowTargets.maxS, O.rowTargets.spread]]) !== JSON.stringify([o.quickRows && o.quickRows.on, o.quickRows && o.quickRows.seconds, o.rowTargets && [o.rowTargets.on, o.rowTargets.minS, o.rowTargets.maxS, o.rowTargets.spread]]) || O.finalLapLaps !== o.finalLapLaps || O.protectedAllRace !== o.protectedAllRace) full = true;
+    if (O) { O.rowFollow = o.rowFollow; O.ownership = o.ownership; O.laneChanges = o.laneChanges; O.passingAggression = o.passingAggression; O.finalLapAggression = o.finalLapAggression; O.finalLapLaps = o.finalLapLaps; O.finish = o.finish; O.quickRows = o.quickRows; O.rowTargets = o.rowTargets; O.protectedAllRace = o.protectedAllRace; } else O = o;
+  } catch (e) { /* the next poll */ }
+  if (full && !busy) paint(); else paintStatus();
+}, 2000);
+</script>
+<script src="ui.js"></script></body>
+</html>

@@ -32,11 +32,16 @@ class PlayerOverlayWindow {
     const svc = this.d.getService();
     const pid = svc && svc.attached ? svc.pid : 0;
     const r = gameRect(pid);
+    const target = this.d.getGraphicsDisplay ? this.d.getGraphicsDisplay() : null;
     if (r) {
       // whole pixels: at 125% / 150% display scaling screenToDipRect gives fractions, and setBounds throws on them
-      try { const dip = this.d.screen.screenToDipRect(null, r); if (dip && dip.width > 0) return intRect(dip); } catch (e) { /* fall through */ }
-      return intRect(r);
+      let area = null;
+      try { const dip = this.d.screen.screenToDipRect(null, r); if (dip && dip.width > 0) area = intRect(dip); } catch (e) { /* use game rect */ }
+      let gameDisplay = null;
+      try { gameDisplay = this.d.screen.getDisplayMatching(area || intRect(r)); } catch (e) { /* unavailable */ }
+      if (!target || (gameDisplay && String(gameDisplay.id) === String(target.id))) return area || intRect(r);
     }
+    if (target) return intRect(target.bounds);
     const b = this.d.screen.getPrimaryDisplay().bounds;
     return { x: b.x, y: b.y, width: b.width, height: b.height };
   }

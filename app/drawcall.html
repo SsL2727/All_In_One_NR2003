@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Draw Call Increase — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page { max-width: 760px; padding-bottom: 32px; }
+    .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; }
+    .kv span:nth-child(odd) { color: var(--dim); }
+    .kv code { word-break: break-all; }
+    .seg { align-self: flex-start; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>🧱 Draw Call Increase</h1><span class="grow"></span>
+    <span class="chip plain" id="chip">Loading…</span>
+  </header>
+  <main class="page">
+    <section class="card"><div class="body stack">
+      <div class="muted">The stock DirectX renderer (rend_dxg.dll) draws through buffers of 8,192 vertices. One batch larger than that, like a replay camera on a high-poly wreck or a car body over 8,192 vertices, overflows the buffer and crashes the game. This patch raises the buffers to 32,768 vertices and 65,535 indices by changing 13 bytes. Views that already worked look the same.</div>
+      <div class="seg" role="group" aria-label="Draw call increase">
+        <button type="button" id="b-off">Stock</button><button type="button" id="b-on">Draw call increase</button>
+      </div>
+      <div class="small" id="res"></div>
+      <div class="kv" id="kv"></div>
+      <div class="callout warn hide" id="warn"></div>
+      <div class="callout info hide" id="rl"></div>
+      <div class="row"><button class="btn sm" id="b-restore">Restore the file from before the first change</button></div>
+    </div></section>
+    <section class="card"><div class="body stack small muted">
+      <div><b>How it is applied.</b> All In One NR2003 changes your game's own rend_dxg.dll in place. Every one of the 13 bytes must hold its stock (or patched) value and each search pattern must appear exactly once, or nothing is changed. The first change keeps a copy of your file as rend_dxg.dll.drawcall-original in the game folder. Close NR2003 before switching.</div>
+      <div><b>With RaceLab.</b> RaceLab checks rend_dxg.dll as a pair with its game build: NR2003_MS.exe with the stock renderer, NR2003_RaceLabV2.exe with exactly this patch on the stock renderer. While RaceLab is on, turning this on also sets RaceLab's game EXE to NR2003_RaceLabV2.exe, and turning it off puts back the EXE it replaced, so soft body and RaceLab's other renderer checks keep a pair they recognise.</div>
+      <div><b>What it does not change.</b> It is a crash fix, not a frame-rate patch. OpenGL (rend_ogl.dll) does not use it. Shadows, textures, ReShade / Dynamic Rubber (d3d8.dll / d3d9.dll) and the game EXE are untouched. Each dynamic vertex buffer is four times larger (about 1 MB); if the game runs short of memory, turn this off.</div>
+      <div>Patch by ADRD (Mystical).</div>
+    </div></section>
+  </main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id), API = window.shl.drawCall;
+let S = null, busy = false;
+const short = (h) => (h ? h.slice(0, 12) + '…' : '—');
+function paint() {
+  if (!S) return;
+  const on = S.status === 'on', off = S.status === 'off', fits = on || off;
+  $('chip').textContent = !S.ok ? 'Not set up' : on ? 'On' : off ? 'Off' : 'Does not fit';
+  $('chip').className = 'chip ' + (on ? 'ok' : fits ? 'plain' : 'warn');
+  $('b-on').className = on ? 'on' : ''; $('b-off').className = off ? 'on' : '';
+  $('b-on').disabled = $('b-off').disabled = busy || !S.ok || !fits || S.gameRunning;
+  $('b-restore').disabled = busy || !S.backup || S.gameRunning;
+  const rows = [['File', S.file || '—'], ['SHA-256', short(S.sha) + (S.stock ? ' (stock renderer)' : S.patchedStock ? ' (stock + this patch)' : '')], ['Renderer in app.ini', S.renderer || 'not set']];
+  if (S.backup) rows.push(['Backup', S.backup]);
+  $('kv').innerHTML = rows.map(([k, v]) => `<span>${k}</span><code></code>`).join('');
+  [...$('kv').querySelectorAll('code')].forEach((c, i) => { c.textContent = rows[i][1]; });
+  const warn = [];
+  if (S.ok && !fits) warn.push(S.reason);
+  if (S.gameRunning) warn.push('NR2003 is running: close it to switch.');
+  if (S.opengl) warn.push('The game is set to OpenGL (' + S.renderer + '), which does not use rend_dxg.dll. Choose the DirectX renderer in NR2003 for this to have any effect.');
+  if (!S.ok) warn.push(S.reason);
+  $('warn').textContent = warn.join(' '); $('warn').classList.toggle('hide', !warn.length);
+  const r = S.raceLab;
+  if (r) {
+    $('rl').textContent = r.pairOk ? 'RaceLab: ' + r.gameExe + ' and this rend_dxg.dll are a pair RaceLab recognises.'
+      : 'RaceLab: game EXE ' + (r.gameExe || 'not chosen') + (r.pairExe ? ', but this rend_dxg.dll pairs with ' + r.pairExe + '. Soft body and RaceLab\'s renderer checks need the pair.' : ', and this rend_dxg.dll is not one RaceLab pairs with any build.');
+    $('rl').className = 'callout ' + (r.pairOk ? 'info' : 'warn');
+  } else $('rl').className = 'callout info hide';
+}
+async function act(fn) {
+  if (busy) return;
+  busy = true; paint(); $('res').textContent = 'Working…'; $('res').style.color = '';
+  try {
+    const r = await fn();
+    $('res').textContent = r.text || ''; $('res').style.color = r.ok ? 'var(--green)' : 'var(--red)';
+    if (r.state) S = r.state;
+  } catch (e) { $('res').textContent = 'Failed: ' + (e.message || e); $('res').style.color = 'var(--red)'; }
+  finally { busy = false; paint(); }
+}
+$('b-on').onclick = () => act(() => API.set(true));
+$('b-off').onclick = () => act(() => API.set(false));
+$('b-restore').onclick = () => act(() => API.restore());
+async function load() { try { S = await API.state(); paint(); } catch (e) { $('chip').textContent = 'Could not load: ' + (e.message || e); } }
+load();
+setInterval(() => { if (!busy) load(); }, 4000);
+</script>
+<script src="ui.js"></script></body>
+</html>

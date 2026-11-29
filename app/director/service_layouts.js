@@ -72,7 +72,7 @@ const ext = {
     try { rc = this.opts.rcFeed ? this.opts.rcFeed() : null; } catch (e) { rc = null; }
     const snap = snapshot(f, o, { cur }, R, {
       stats: this.carStats, rc, replay, lapsTotal, session,
-      art: (num) => ArtLibrary.art(art.series, num),
+      art: (num, name) => ArtLibrary.art(art.series, num, name, !!((this.opts.getConfig().driverImagesByName || {})[art.series && art.series.id])),
     });
     this.lastLayoutSnap = snap;
     const onboard = R.onboard_cams.has(this.cam.current());

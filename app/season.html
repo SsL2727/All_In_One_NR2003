@@ -257,6 +257,16 @@ function tabChamps() {
 }
 
 // ── the schedule ──────────────────────────────────────────────────────────────
+// exhibitions (season/exhibitions.js): the presets are editable starting points, not official rules
+const EXH = { clash: 'The Clash', allstar: 'All-Star Race', open: 'All-Star Open' };
+const EXH_BLANK = { winsThisSeason: false, polesThisSeason: false, stageWinsThisSeason: false, topPoints: 0, winsLastSeason: false, polesLastSeason: false,
+  pastChampions: false, pastEventWinners: false, fromEvent: '', fromEventTop: 0, include: [], exclude: [], maxCars: 0, lastSeason: '', exceptAllStar: false };
+const EXH_PRESET = {
+  clash: Object.assign({}, EXH_BLANK, { polesLastSeason: true, winsLastSeason: true, pastChampions: true, pastEventWinners: true }),
+  allstar: Object.assign({}, EXH_BLANK, { winsThisSeason: true, winsLastSeason: true, pastChampions: true, pastEventWinners: true, fromEvent: 'All-Star Open', fromEventTop: 2 }),
+  open: Object.assign({}, EXH_BLANK, { topPoints: 40, exceptAllStar: true }),
+};
+let schedRules = -1, schedElig = null;            // the exhibition whose rules are open, and who makes it now
 let schedTracks = [], schedRefs = [], schedNrSeries = [], schedDraft = null, schedBuild = { style: 'reference', ref: '', count: 36, types: ['short', 'intermediate', 'superspeedway', 'road'], repeat: false };
 async function loadSchedule() {
   try { [schedTracks, schedRefs, schedNrSeries] = await Promise.all([api.calTracks(), api.calReferences(), api.calNrSeries()]); } catch (_) { /* no NR2003 folder */ }
@@ -265,7 +275,8 @@ async function loadSchedule() {
 }
 function tabSchedule() {
   const sc = state.schedule, ev = schedDraft || (sc ? sc.events : null);
-  const done = state.standings ? state.standings.racesRun : 0;
+  // the schedule's position counts every saved race, exhibitions too (they award nothing, so the points standings' racesRun leaves them out)
+  const done = state.standings ? (state.standings.savedRacesRun != null ? state.standings.savedRacesRun : state.standings.racesRun) : 0;
   const trackOpts = (sel) => '<option value="">— pick a track —</option>' + schedTracks.map(t => `<option value="${esc(t.dir)}" ${t.dir === sel ? 'selected' : ''}>${esc(t.name)} (${t.type}, ${t.miles} mi)</option>`).join('');
   // guaranteed starters: the top N in owner points (the old NASCAR top-35 rule) and chartered cars (season/entry.js)
   const en = state.entry || { lockTop: false, topN: 35, charters: [] }, gn = state.guaranteed;
@@ -289,19 +300,51 @@ function tabSchedule() {
     <label><input type="checkbox" id="sc-autoarm" ${!sc || sc.autoArm !== false ? 'checked' : ''}> activate the next race automatically when I'm at its track</label></div>
     ${next ? `<div class="row"><b>Next: race ${next.index + 1}, ${esc(next.name)}</b><span class="muted">${esc(next.trackName || next.track)} · ${next.laps} laps${next.stages && next.stages.length ? ' · stages end ' + next.stages.join(' / ') : ''}</span>
       <button class="primary" id="sc-setup">Set up this race</button><label><input type="checkbox" id="sc-dist" checked> and NR2003's race length</label></div>` : (sc ? '<div class="row muted">Every scheduled race has been run.</div>' : '')}
-    <table><thead><tr><th>#</th><th>Date</th><th>Name</th><th>Track</th><th class="r">Laps</th><th>Stage ends</th><th>Charters</th></tr></thead><tbody>` +
+    <table><thead><tr><th>#</th><th>Date</th><th>Name</th><th>Track</th><th class="r">Laps</th><th>Stage ends</th><th>Charters</th><th>Type</th><th></th></tr></thead><tbody>` +
     ev.map((e, i) => `<tr class="${i < done ? 'out' : (next && next.index === i ? 'chase' : '')}"><td class="b">${i + 1}${i < done ? ' ✓' : ''}</td>
       <td><input class="sc-f" data-i="${i}" data-k="month" type="number" min="1" max="12" value="${e.month}" style="width:44px">/<input class="sc-f" data-i="${i}" data-k="day" type="number" min="1" max="31" value="${e.day}" style="width:44px"></td>
       <td><input class="sc-f" data-i="${i}" data-k="name" value="${esc(e.name)}" style="width:170px"></td>
       <td><select class="sc-f" data-i="${i}" data-k="track" style="max-width:260px;${e.track ? '' : 'border-color:#d33'}">${trackOpts(e.track)}</select>${e.real ? ' <span class="muted">' + esc(e.real) + '</span>' : ''}</td>
       <td class="r"><input class="sc-f" data-i="${i}" data-k="laps" type="number" min="1" value="${e.laps}" style="width:60px"></td>
       <td><input class="sc-f" data-i="${i}" data-k="stages" value="${esc((e.stages || []).join(', '))}" style="width:90px"></td>
-      <td><input class="sc-f" data-i="${i}" data-k="charters" value="${esc((e.charters || []).join(', '))}" placeholder="season's" title="This race's chartered cars (blank: the season's list)" style="width:110px"></td></tr>`).join('') +
+      <td><input class="sc-f" data-i="${i}" data-k="charters" value="${esc((e.charters || []).join(', '))}" placeholder="season's" title="This race's chartered cars (blank: the season's list)" style="width:110px"></td>
+      <td><select class="sc-f" data-i="${i}" data-k="kind" ${i < done ? 'disabled' : ''}><option value="">Points race</option>${Object.entries(EXH).map(([k, n]) => `<option value="${k}" ${e.kind === k ? 'selected' : ''}>${n} (no points)</option>`).join('')}</select></td>
+      <td>${e.kind ? `<button class="sc-rules" data-i="${i}">${schedRules === i ? 'Close rules' : 'Who makes it…'}</button>${i >= done ? ` <button class="danger sc-del" data-i="${i}" title="Remove this exhibition from the schedule">✕</button>` : ''}` : ''}</td></tr>`).join('') +
     `</tbody></table>
+    <div class="row"><b>Exhibitions</b><span class="muted">no points, no wins or stats; only the cars that qualify are in the field</span>
+      <button id="ex-clash">+ The Clash (next race)</button>
+      <button id="ex-allstar">+ All-Star Race after race</button><input type="number" id="ex-after" min="${done}" max="${ev.length}" value="${Math.max(done, Math.min(ev.length, 12))}" style="width:56px">
+      <button id="ex-open" title="A qualifier for the All-Star Race: its top finishers transfer in">+ All-Star Open before the All-Star Race</button></div>
+    ${schedRules >= 0 && ev[schedRules] && ev[schedRules].kind ? exhRulesBox(ev[schedRules], schedRules) : ''}
     <div class="row"><label>NR2003 series</label><select id="sc-series">${schedNrSeries.map(s => `<option value="${esc(s)}" ${sc && sc.series === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <button id="sc-export">Write to its season file</button><button id="sc-import">Read its season file</button><button class="danger" id="sc-clear">Remove the schedule</button>
     <span class="muted">Writes series\\&lt;series&gt;\\2003season.ini (the game's own is kept as 2003season.ini.steelfire-backup).</span></div></div>`;
   return h;
+}
+
+// an exhibition's rules: who makes its field
+function exhRulesBox(e, i) {
+  const r = Object.assign({}, EXH_BLANK, EXH_PRESET[e.kind] || {}, e.rules || {});
+  const ck = (k, label) => `<label><input type="checkbox" class="ex-r" data-k="${k}" ${r[k] ? 'checked' : ''}> ${label}</label>`;
+  const others = (seasons || []).filter(x => x.id !== (state.season && state.season.id));
+  const el = schedElig;
+  return `<div class="box"><h3>Who makes ${esc(e.name)} <span class="tag">${EXH[e.kind]}</span></h3>
+    <div class="muted" style="font-size:12px">Each ticked rule adds the cars that meet it. The starting rules are editable examples, not official ones. Your own car always races. The list is worked out again before the race, from the season as it stands then.</div>
+    <div class="row"><b>This season</b>${ck('winsThisSeason', 'race winners')}${ck('polesThisSeason', 'pole winners')}${ck('stageWinsThisSeason', 'stage winners')}
+      <label>top <input type="number" class="ex-r" data-k="topPoints" min="0" max="60" value="${r.topPoints}" style="width:50px"> in points (0 = off)</label></div>
+    <div class="row"><b>Last season</b>${ck('winsLastSeason', 'race winners')}${ck('polesLastSeason', 'pole winners')}
+      <select class="ex-r" data-k="lastSeason"><option value="">the most recent other season of this series</option>${others.map(o => `<option value="${esc(o.id)}" ${r.lastSeason === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>
+    <div class="row"><b>History</b>${ck('pastChampions', 'past champions (complete seasons of this series)')}${ck('pastEventWinners', 'past winners of ' + EXH[e.kind])}</div>
+    <div class="row"><b>From another race</b><label>top <input type="number" class="ex-r" data-k="fromEventTop" min="0" max="43" value="${r.fromEventTop}" style="width:50px"> of</label>
+      <input class="ex-r" data-k="fromEvent" value="${esc(r.fromEvent)}" placeholder="its name, e.g. All-Star Open" style="width:180px">
+      ${e.kind === 'open' ? ck('exceptAllStar', 'leave out every car already in the All-Star Race') : ''}</div>
+    <div class="row"><label>Always in (fan vote): <input class="ex-r" data-k="include" value="${esc((r.include || []).join(', '))}" placeholder="car numbers" style="width:140px"></label>
+      <label>Never in: <input class="ex-r" data-k="exclude" value="${esc((r.exclude || []).join(', '))}" placeholder="car numbers" style="width:120px"></label>
+      <label>At most <input type="number" class="ex-r" data-k="maxCars" min="0" max="43" value="${r.maxCars}" style="width:50px"> cars (0 = no limit; the best in points stay)</label></div>
+    <div class="row"><button id="ex-preset">Back to the starting rules</button><button class="primary" id="ex-check">Who makes it now?</button></div>
+    ${el ? `<div class="row"><b>${el.nums.length} car(s):</b></div><table><tbody>${el.nums.map(n => `<tr><td class="b">#${esc(n)}</td><td>${esc(el.names[n] || '')}</td><td class="muted">${esc((el.why[n] || []).join('; '))}</td></tr>`).join('')}</tbody></table>
+      ${el.dropped.length ? `<div class="muted">Over the limit, left out: #${el.dropped.map(esc).join(', #')}</div>` : ''}${(el.notes || []).map(n => `<div class="muted">${esc(n)}</div>`).join('')}` : ''}
+  </div>`;
 }
 
 // ── careers across every season ──────────────────────────────────────────────
@@ -345,8 +388,8 @@ function tabRaces() {
   let h = '<table><thead><tr><th>#</th><th>Track</th><th>Date</th><th>Winner</th><th class="r">Cars</th><th class="r">Stages</th><th class="r">Lead ch.</th><th class="r">Cautions</th><th class="r">Points</th><th>Source</th><th></th></tr></thead><tbody>';
   state.races.forEach(r => {
     const s = r.stats || {};
-    h += `<tr class="race-row" data-id="${esc(r.id)}" style="cursor:pointer"><td class="b">${r.n}</td><td>${esc(r.track)}</td><td class="muted">${esc(String(r.date || '').slice(0, 10))}</td><td>${esc(r.winner)}</td><td class="r">${r.cars}</td><td class="r">${r.stages}</td>` +
-      `<td class="r">${s.leadChanges != null ? s.leadChanges : ''}</td><td class="r">${s.cautions != null ? s.cautions + (s.cautionLaps ? ' (' + s.cautionLaps + ' laps)' : '') : ''}</td><td class="r">${r.multiplier !== 1 ? '×' + r.multiplier : ''}</td>` +
+    h += `<tr class="race-row" data-id="${esc(r.id)}" style="cursor:pointer"><td class="b">${r.n}</td><td>${esc(r.track)}${r.exhibition ? ` <span class="tag">${esc(r.eventName || EXH[r.exhibition] || 'exhibition')}: no points</span>` : ''}</td><td class="muted">${esc(String(r.date || '').slice(0, 10))}</td><td>${esc(r.winner)}</td><td class="r">${r.cars}</td><td class="r">${r.stages}</td>` +
+      `<td class="r">${s.leadChanges != null ? s.leadChanges : ''}</td><td class="r">${s.cautions != null ? s.cautions + (s.cautionLaps ? ' (' + s.cautionLaps + ' laps)' : '') : ''}</td><td class="r">${r.exhibition ? '—' : r.multiplier !== 1 ? '×' + r.multiplier : ''}</td>` +
       `<td class="muted">${esc(r.source || 'telemetry')}${r.provisional ? ' (left after flag)' : ''}</td><td><button class="danger btn-rm" data-id="${esc(r.id)}">Remove</button></td></tr>`;
     if (openRace === r.id && raceCache[r.id]) h += `<tr><td colspan="11">${raceDetail(raceCache[r.id], r)}</td></tr>`;
   });
@@ -487,6 +530,7 @@ function bindTab() {
       else if (k === 'charters') e.charters = el.value.split(/[,;\s/]+/).map(x => x.trim()).filter(Boolean);
       else if (k === 'laps' || k === 'day' || k === 'month') e[k] = Number(el.value) || 1;
       else if (k === 'track') { e.track = el.value; const t = schedTracks.find(x => x.dir === el.value); e.trackName = t ? t.name : ''; }
+      else if (k === 'kind') { e.kind = el.value || undefined; e.rules = el.value ? Object.assign({}, EXH_PRESET[el.value]) : undefined; if (!el.value && schedRules === Number(el.dataset.i)) schedRules = -1; schedElig = null; }
       else e[k] = el.value;
       render();
     });
@@ -494,7 +538,46 @@ function bindTab() {
       const r = await call(api.calSet({ id: state.season.id, schedule: { events: schedDraft, name: schedDraft.name || (state.schedule && state.schedule.name) || '', series: $('sc-series') ? $('sc-series').value : '', autoArm: $('sc-autoarm') ? $('sc-autoarm').checked : true } }), 'Schedule saved');
       if (r && r.ok) { schedDraft = null; await refresh(); }
     });
-    $('sc-discard') && ($('sc-discard').onclick = () => { schedDraft = null; render(); });
+    $('sc-discard') && ($('sc-discard').onclick = () => { schedDraft = null; schedRules = -1; schedElig = null; render(); });
+    // exhibitions
+    const draft = () => { if (!schedDraft) { schedDraft = JSON.parse(JSON.stringify(state.schedule.events)); schedDraft.name = state.schedule.name; } return schedDraft; };
+    const doneNow = state.standings ? (state.standings.savedRacesRun != null ? state.standings.savedRacesRun : state.standings.racesRun) : 0;
+    const insertEx = (kind, at, track, name) => {
+      const d = draft(), base = d[Math.min(at, d.length - 1)] || {};
+      const e = { name, track: track != null ? track : (base.track || ''), trackName: track != null ? '' : (base.trackName || ''), laps: kind === 'open' ? 50 : 100,
+        stages: [], day: base.day || 1, month: base.month || 1, charters: [], kind, rules: Object.assign({}, EXH_PRESET[kind]) };
+      d.splice(Math.max(doneNow, Math.min(at, d.length)), 0, e);
+      schedRules = d.indexOf(e); schedElig = null; render();
+    };
+    $('ex-clash') && ($('ex-clash').onclick = () => insertEx('clash', doneNow, null, 'The Clash'));
+    $('ex-allstar') && ($('ex-allstar').onclick = () => insertEx('allstar', Number($('ex-after').value) || doneNow, null, 'All-Star Race'));
+    $('ex-open') && ($('ex-open').onclick = () => {
+      const d = draft(), at = d.findIndex((x, i) => i >= doneNow && x.kind === 'allstar');
+      if (at < 0) { toast('Add the All-Star Race first: the Open runs just before it.', true); return; }
+      insertEx('open', at, d[at].track, 'All-Star Open');
+    });
+    document.querySelectorAll('.sc-rules').forEach(b => b.onclick = () => { const i = Number(b.dataset.i); schedRules = schedRules === i ? -1 : i; schedElig = null; render(); });
+    document.querySelectorAll('.sc-del').forEach(b => b.onclick = () => {
+      const d = draft(), i = Number(b.dataset.i);
+      if (i < doneNow || !d[i] || !d[i].kind) return;
+      if (!confirm('Remove ' + d[i].name + ' from the schedule?')) return;
+      d.splice(i, 1); schedRules = -1; schedElig = null; render();
+    });
+    document.querySelectorAll('.ex-r').forEach(el => el.onchange = () => {
+      const d = draft(), e = d[schedRules]; if (!e) return;
+      const r = e.rules = Object.assign({}, EXH_BLANK, EXH_PRESET[e.kind] || {}, e.rules || {}), k = el.dataset.k;
+      if (el.type === 'checkbox') r[k] = el.checked;
+      else if (k === 'include' || k === 'exclude') r[k] = el.value.split(/[,;\s/]+/).map(x => x.trim()).filter(Boolean);
+      else if (el.type === 'number') r[k] = Number(el.value) || 0;
+      else r[k] = el.value;
+      schedElig = null; render();
+    });
+    $('ex-preset') && ($('ex-preset').onclick = () => { const e = draft()[schedRules]; if (e) { e.rules = Object.assign({}, EXH_PRESET[e.kind]); schedElig = null; render(); } });
+    $('ex-check') && ($('ex-check').onclick = async () => {
+      const ev = (schedDraft || state.schedule.events)[schedRules]; if (!ev) return;
+      const r = await call(api.calEligible({ id: state.season.id, event: ev }));
+      if (r && r.ok) { schedElig = r; render(true); }
+    });
     const saveEntry = async () => { const r = await call(api.setEntry({ id: state.season.id, entry: { lockTop: $('en-top').checked, topN: Number($('en-topn').value) || 35, charters: $('en-charters').value } }), 'Guaranteed starters saved'); if (r && r.ok) await refresh(); };
     $('en-save') && ($('en-save').onclick = saveEntry);
     $('en-top') && ($('en-top').onchange = saveEntry);

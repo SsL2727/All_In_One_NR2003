@@ -91,6 +91,7 @@ html, body { height:100%; background:var(--bg); color:var(--text); font-family:v
 #filter-input:focus { outline:none; border-color:var(--text-dim); }
 .filter-toggle { display:flex; align-items:center; gap:5px; cursor:pointer; color:var(--text-mid); font-size:12px; }
 .filter-toggle input { cursor:pointer; }
+.filter-toggle.name-image-mode { margin-left:8px; color:var(--text); }
 #filter-count { margin-left:auto; font-size:11px; color:var(--text-dim); letter-spacing:0.5px; }
 
 /* ── Car grid ────────────────────────────────────────────────────────── */
@@ -272,6 +273,7 @@ input[type=color] { display:none; }
     <input id="filter-input" type="text" placeholder="Filter number...">
     <label class="filter-toggle"><input type="checkbox" id="filter-all" checked> Show all</label>
     <label class="filter-toggle"><input type="checkbox" id="filter-data"> Only with data</label>
+    <label class="filter-toggle name-image-mode" title="Use a headshot saved by the driver's live name when one exists; otherwise use the car-number headshot."><input type="checkbox" id="driver-name-images"> Match headshots by live driver name</label>
     <span id="filter-count"></span>
   </div>
 
@@ -559,6 +561,7 @@ async function refreshSeriesList() {
 async function loadSeries(id) {
   currentId = id;
   document.getElementById('series-select').value = id;
+  document.getElementById('driver-name-images').checked = await window.shl.getSeriesDriverImageMode(id);
 
   const info = await window.shl.getSeriesInfo(id);
   document.getElementById('series-name').value   = info.name || '';
@@ -728,6 +731,9 @@ function buildCard(num) {
 function buildExpanded(num, d) {
   const color    = d.color || null;
   const colorDisp = color || 'transparent';
+  const defaultDriverName = `${d.nameOv?.first || ''} ${d.nameOv?.last || ''}`.trim();
+  const defaultDriverSlug = driverNameSlug(defaultDriverName);
+  const hasNameImage = !!(defaultDriverSlug && (carData.$nameHeadshots || []).includes(defaultDriverSlug));
   return `
     <div class="exp-body">
       <div class="exp-row">
@@ -741,6 +747,13 @@ function buildExpanded(num, d) {
         <button class="exp-browse" data-action="browse-head">Browse</button>
         ${d.hasHead ? `<button class="exp-clear" data-action="clear-head" title="Remove">✕</button>` : ''}
         <span class="exp-filename">${d.hasHead ? num+'.png' : '—'}</span>
+      </div>
+      <div class="exp-row">
+        <span class="exp-label" style="width:120px">Driver image by name</span>
+        <input type="text" data-action="driver-image-name" value="${escH(defaultDriverName)}" placeholder="Exact live driver name" style="flex:1;min-width:80px;background:var(--bg);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);padding:3px 8px;font-size:12px;font-family:var(--font)">
+        <button class="exp-browse" data-action="browse-driver-image">Browse</button>
+        <button class="exp-clear" data-action="clear-driver-image" title="Remove this name-specific image" ${hasNameImage ? '' : 'disabled'}>✕</button>
+        <span class="exp-filename" data-action="driver-image-file">${hasNameImage ? defaultDriverSlug+'.png' : '—'}</span>
       </div>
       <div class="exp-row">
         <span class="exp-label">Car photo</span>
@@ -784,7 +797,42 @@ function buildExpanded(num, d) {
   `;
 }
 
+function driverNameSlug(name) {
+  return String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
+}
+
 function wireExpanded(card, num) {
+  const driverImageName = card.querySelector('[data-action="driver-image-name"]');
+  const driverImageFile = card.querySelector('[data-action="driver-image-file"]');
+  const clearDriverImage = card.querySelector('[data-action="clear-driver-image"]');
+  const refreshDriverImage = () => {
+    const slug = driverNameSlug(driverImageName?.value);
+    const exists = !!(slug && (carData.$nameHeadshots || []).includes(slug));
+    if (driverImageFile) driverImageFile.textContent = exists ? slug + '.png' : '—';
+    if (clearDriverImage) clearDriverImage.disabled = !exists;
+  };
+  driverImageName?.addEventListener('input', e => { e.stopPropagation(); refreshDriverImage(); });
+  driverImageName?.addEventListener('click', e => e.stopPropagation());
+  driverImageName?.addEventListener('keydown', e => e.stopPropagation());
+  card.querySelector('[data-action="browse-driver-image"]')?.addEventListener('click', async e => {
+    e.stopPropagation();
+    const name = String(driverImageName?.value || '').trim();
+    if (!name) { toast('Enter the driver name first', 'err'); driverImageName?.focus(); return; }
+    const r = await window.shl.browseSeriesDriverImage(currentId, name);
+    if (r && r.ok) {
+      carData.$nameHeadshots = [...new Set([...(carData.$nameHeadshots || []), r.slug])];
+      refreshDriverImage(); toast(`Name image saved as ${r.filename}`, 'ok');
+    } else if (r && !r.canceled) toast(r.error || 'Could not save the driver image', 'err');
+  });
+  clearDriverImage?.addEventListener('click', async e => {
+    e.stopPropagation();
+    const name = String(driverImageName?.value || '').trim();
+    if (!await window.shl.clearSeriesDriverImage(currentId, name)) { toast('Could not remove the name image', 'err'); return; }
+    const slug = driverNameSlug(name);
+    carData.$nameHeadshots = (carData.$nameHeadshots || []).filter(x => x !== slug);
+    refreshDriverImage(); toast('Name image removed');
+  });
+
   card.querySelector('[data-action="browse-num"]')?.addEventListener('click', async e => {
     e.stopPropagation();
     const ok = await window.shl.browseSeriesAsset(currentId, 'numbers', num);
@@ -1083,6 +1131,12 @@ document.getElementById('filter-data').addEventListener('change', e => {
 
 // ── Buttons ───────────────────────────────────────────────────────────
 document.getElementById('series-select').addEventListener('change', e => loadSeries(e.target.value));
+document.getElementById('driver-name-images').addEventListener('change', async e => {
+  if (!currentId) return;
+  const r = await window.shl.setSeriesDriverImageMode(currentId, e.target.checked);
+  if (!r || !r.ok) { e.target.checked = !e.target.checked; toast((r && r.error) || 'Could not save image preference', 'err'); }
+  else toast(r.enabled ? 'Headshots will match the live driver name when available' : 'Headshots will use the car number', 'ok');
+});
 document.getElementById('new-btn').addEventListener('click', newSeries);
 document.getElementById('delete-btn').addEventListener('click', deleteSeries);
 document.getElementById('save-btn').addEventListener('click', saveSeries);

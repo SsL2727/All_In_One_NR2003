@@ -6,7 +6,7 @@
 All In One NR2003 brings several community-made NR2003 tools together in one
 app: broadcast-style overlays, stage racing, a season tracker, race control
 (cautions, pace car, qualifying), AI pit strategy, AI Enhanced, a TV director,
-Dynamic Rubber and RaceLab.
+Dynamic Rubber, Draw Call Increase and RaceLab.
 
 It is an UNOFFICIAL, community-made build. It is NOT the original Project
 SteelFire Overlays, and it is not made by, or supported by, the authors of the
@@ -28,7 +28,7 @@ You need your own installed copy of NASCAR Racing 2003 Season.
    7. Mobile (phone) access
    8. AI Enhanced
    9. RaceLab (included)
-  10. Dynamic Rubber
+  10. Dynamic Rubber and Draw Call Increase
   11. CrashCatch (crash and freeze reports)
   12. Where your settings are kept
   13. Troubleshooting
@@ -125,9 +125,28 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     number that is not in your roster can't be added; RaceControl's Field
     section lists any that are missing. It applies to the active season.
 
+  EXHIBITIONS: THE CLASH AND THE ALL-STAR RACE (Season Tracker, Schedule)
+    Add The Clash, an All-Star Race and an All-Star Open (a qualifier
+    whose top finishers transfer in) to a season's schedule, or set any
+    scheduled race's Type. They award no points and count for nothing:
+    no win, start or other statistic, and no playoff spot. "Who makes
+    it..." sets each one's own rules, any of: this season's race, pole
+    or stage winners, the top N in points, last season's race or pole
+    winners, past champions, past winners of the event, the top N of
+    another race (the Open), cars always in (a fan vote), cars never
+    in, and a car limit (the best in points stay). The starting rules
+    are editable examples, not official ones. Before the race only the
+    cars that qualify are left in the AI roster; your own car always
+    races. "Who makes it now?" shows the field and why each car is in.
+
   RACE CONTROL (from RaceControl and QualControl)
     Realistic cautions and mechanical-failure cautions, pace car pickup and
     pace laps, wave-arounds, lucky dog, one-to-go and restart order.
+    No contact under caution: from the moment the pace car comes out
+    until the green, cars pass through each other (the first seconds
+    after the yellow are left alone so the crash plays out). Minimum
+    speed rule: the restart lap and laps run under the yellow do not
+    count, and race_control.log says when a black-flagged car is out.
     Qualifying control: practice-order timing, keeping or re-applying saved
     results, and merging cars into the field.
 
@@ -137,12 +156,125 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     board. AI Editing tweaks adjust AI driver values.
 
   AI ENHANCED
-    Starts the original AI Enhanced program with the app (see section 8).
+    All In One NR2003 can run the original AI Enhanced for you: every
+    special mode, its options, track grip and rubber are set on the AI
+    Enhanced page and AI Enhanced's own window stays hidden (section 8).
+    Since 1.0.51 AI Enhanced's INI Files and Race tabs are on that page
+    too, run by All In One NR2003 with or without AI Enhanced:
+    - INI tweaks: any of the 143 papy_ai.ini values NR2003 keeps in
+      memory, held while NR2003 runs (written again if the game reloads
+      its file). Empty a value to give it back; clearing them, or
+      closing NR2003 or All In One NR2003, puts the game's own back.
+    - Race (lap triggers): on a lap, between laps, at or between a % of
+      the race, at or between laps to go, at each yellow or at each
+      restart, a trigger puts INI values on top of the tweaks for the
+      rest of the race: an AI Enhanced preset's INI values, values you
+      type (one per line, name = value), or both. The race's end brings
+      the tweaks alone back. Both stand aside while the built-in AI
+      Enhanced engine is switched on, which writes the same values.
+    The Lap File Editor was removed in 1.0.51 (it did not work).
+
+  TRACK SETTINGS (main page card)
+    Save your settings for one track folder (for example
+    daytona_bbmc_2020) and they load by themselves whenever NR2003 loads
+    that folder; your general settings come back when you leave it. A set
+    holds RaceControl, the stage plan, AIMOD, AI adjustments, the
+    SuperSpeedWay adjustments, RaceLab's racing choices and AI Enhanced.
+    RaceLab reads its own choices only when it starts, so those reach it
+    at the next launch from All In One NR2003; the rest change at once.
+    "Copy to it" starts another track folder from a saved set (for
+    example a new version of a track from the old one's settings).
+    "Export" (since 1.0.51) saves a track's set to a .aiotrack.json file
+    to share; "Import a shared track's settings" saves one under the
+    track folder named in it (or the one typed in the box), and loads it
+    at once if that track's set is in use. Only the per-track values are
+    in the file (no folders, ports or window positions); parts this
+    version does not know are left out and listed.
+
+  SUPERSPEEDWAY ADJUSTMENTS (main page card)
+    At every superspeedway: each track whose track.ini says
+    track_type = 4 (Daytona, Talladega and any other track built as one;
+    a track with no loose track.ini counts when it is named Daytona or
+    Talladega). Not road or beach courses. Only under green, and only to
+    AI cars (never your car). Each part has its own
+    on/off switch:
+    - Draft lines: cars running nose to tail in one line go a little
+      faster the longer the line is: +1% for a 2-car line, rising to +3%
+      for a line of 8 cars or more (all three can be changed). Every car
+      in the line gets it, the leader too.
+    - Pull-out boost: a car that pulls out of a line to make a move gets
+      +2% (up to +5%) for 3 seconds, or until it tucks in behind a car
+      again (both can be changed).
+    - Passing boost: a car alongside a car in the next lane, and faster
+      than it, gets +2% (up to +5%) until it is past, for at most 6
+      seconds at a time. All the boosts on one car together are capped
+      at +8% (can be changed).
+    - Lane speed boost: the track between its maxrace (inside) and
+      minrace (outside) lines is split into bottom, middle and top lanes.
+      Switch on any lane and give it its own boost, up to +3%. It needs
+      the track's minrace.lp and maxrace.lp files.
+    - Random lane amounts: each lane that is switched on gets a random
+      boost between two amounts you pick, changed at a random time 30 to
+      90 seconds after the last change (never sooner than 30 seconds),
+      and every 5 seconds on the final lap.
+    - RaceLab's lane changes in protected rows (RaceLab default, More,
+      Most or Max), the row-change followers, and "Protected rows stay on
+      for the whole race" (RaceLab's FormationCalmFraction set to 1 at
+      launch; your own value comes back when it is switched off). RaceLab
+      allows at most 90% of the race, so since 1.0.41 All In One NR2003
+      also sets RaceLab's window to 100% in its memory while it runs.
+    - RaceLab's lap count after a restarted race (since 1.0.41): RaceLab
+      counts the race's laps itself and only starts over at a new
+      session, so a restarted race kept the last run's laps and the
+      protected rows ended early (lap 18 of 50 in one race). When RaceLab
+      is more than a lap ahead of NR2003's own count in a race, All In One
+      NR2003 brings RaceLab's count back to NR2003's.
+    - Safe row changes (when RaceLab owns the grooves): before a car
+      changes lane, RaceLab checks the path is clear 24 units behind and
+      36 ahead (48 / 72 when returning to a row), and that no car's body
+      is over the target line (a 2.1 side margin; RaceLab's own 1.1 let
+      cars merge into a car sitting just beside the line). Until 1.0.36
+      these changes were never actually made. racelab-safety.log says
+      when they are on.
+    - 100% passing aggression at the finish (any track, when RaceLab owns
+      passing): for the final 1 to 10 laps you pick, every AI driver's
+      pass-attempt chance is 100%. RaceLab's own late-race setting can't
+      go below the final 5% of a race, so All In One NR2003 follows
+      NR2003's lap count and switches it on in RaceLab right then.
+    - Rows a few seconds into lap 1 (when RaceLab owns the grooves):
+      RaceLab picks which car goes in which protected row after a full
+      settle lap. With this on, All In One NR2003 follows NR2003's green
+      flag and has RaceLab pick the rows 5 to 60 seconds (you choose)
+      into the first lap instead. Restarts keep their settle lap.
+    - Random row targets (when RaceLab owns the grooves; since 1.0.51):
+      RaceLab's row targets say how many cars the outside, middle and
+      inside protected rows hold. It plans them at the formation and
+      keeps the rows that full, moving cars across when a row is more
+      than two off. With this on, All In One NR2003 gives RaceLab a new
+      split every 30-600 s (you choose) under green: the same number of
+      cars, each row within 1-8 cars (you choose) of RaceLab's own plan,
+      so rows grow and shrink and cars change rows by RaceLab's own
+      rules. RaceLab's split comes back under caution, for the last two
+      laps and when it is off; a restart's new plan becomes the base.
+      Only RaceLab's memory is changed (never its files), only for the
+      RaceLab build it was made for. Messages go to racelab-safety.log.
+    The speed boosts raise each AI car's engine value, the one AI
+    Enhanced's drafting modes use, and work with or without AI Enhanced
+    and RaceLab. Boosts on the same car are multiplied together.
 
   RACEVISION / TV DIRECTOR
     An automatic TV director: camera switching, camera sets, broadcast
     graphics, replays with a tape transport, smart slow motion and replay
     wipes, highlights, an overlay editor and a phone remote.
+    A crash replay's first angle starts 9 seconds before the crash's
+    first contact, so it shows how it started (the other angles start 4
+    seconds before their own car's hit).
+    Under each caution, after its crash replay, the best moments since
+    the start or the previous caution are replayed (cut short at one to
+    go, never into the green). After the finish replay, a highlights
+    pack of the whole race plays. Both only show what is still on
+    NR2003's replay tape: about 20 minutes with the game's default
+    replay memory.
 
   LAYOUT EDITOR
     Arrange and style the overlays. Layouts can be saved and switched.
@@ -203,9 +335,43 @@ You need your own installed copy of NASCAR Racing 2003 Season.
 --------------------------------------------------------------------------------
   8. AI ENHANCED
 --------------------------------------------------------------------------------
-  This version includes AI Enhanced v0_2_2b by NR2003_Ryan. In the AI
-  Enhanced window, switch on "Launch AI Enhanced when All In One NR2003
-  starts".
+  This version includes AI Enhanced v0_2_2b by NR2003_Ryan.
+
+  On the AI Enhanced page, switch on "All In One NR2003 runs AI Enhanced
+  for me" and you never have to open AI Enhanced: it starts with NR2003,
+  its window is hidden, and every special mode (tandem drafting, single
+  pack, side drafting, pit adjustments, long run spread, MultiGroove,
+  Awareness, self spins), its options, track grip and rubber build-up
+  are set on that page. All In One NR2003 ticks the same boxes in AI
+  Enhanced and presses its own Apply buttons, so AI Enhanced does exactly
+  what it would if you set it up yourself. A mode only runs while AI
+  Ownership gives its part of the AI to AI Enhanced. Awareness, single
+  pack and self spins wait until AI Enhanced has loaded the track's lap
+  files (it does that by itself when NR2003 loads the track). Switched
+  off, AI Enhanced's window comes back and it runs as set in its window.
+  Random rubber (on the same page): a random rubber rate and full-rubber
+  grip, each between two amounts you pick, chosen again for every track
+  NR2003 loads (and each session, if you like), or with Roll now.
+  Presets, lap triggers, the INI Files tab and lap file editing are still
+  done in AI Enhanced's own window ("Hide AI Enhanced's window" off).
+
+  MultiGroove instead of protected rows: on the AI Enhanced page, set
+  MultiGroove's groove bounds to "Protected rows' track bounds" and press
+  "Use MultiGroove instead of RaceLab's protected rows". MultiGroove then
+  spreads the grooves across the same corridor protected rows use,
+  maxrace.lp (inside) to minrace.lp (outside), so the cars use the full
+  width of each corner. AI Enhanced's own default (race.lp to minrace.lp)
+  narrows at turn entry and exit, where race.lp runs out by the wall.
+  AI Enhanced reads the bounds and the track's lap files only when
+  MultiGroove starts, so All In One NR2003 restarts MultiGroove whenever
+  either changes (until 1.0.37 they were written too late to count).
+  RaceLab keeps its passing and safety checks; its protected rows go off
+  at the next launch. aie.log lists each Apply.
+
+  AI Enhanced loads a track's lap files only when it sees a session start.
+  If it misses that, MultiGroove, Single pack and the other lap file modes
+  stay held off, so after 10 s All In One NR2003 starts AI Enhanced's own
+  track folder load (at most 3 tries per track). Since 1.0.38.
 
   The original AI Enhanced only looks for a game called NR2003.exe. The copy
   shipped here has one small change: when All In One NR2003 starts it, it is
@@ -282,7 +448,7 @@ You need your own installed copy of NASCAR Racing 2003 Season.
 
 
 --------------------------------------------------------------------------------
-  10. DYNAMIC RUBBER
+  10. DYNAMIC RUBBER AND DRAW CALL INCREASE
 --------------------------------------------------------------------------------
   Dynamic Rubber by MMCS builds up tire rubber on each car's body paint
   during a race: the front bumper, the leading edge of the hood and the lower
@@ -319,6 +485,23 @@ You need your own installed copy of NASCAR Racing 2003 Season.
   menu. Replay telemetry makes saved replays larger. If the game freezes or
   crashes with it on, switch it off and send a CrashCatch report
   (section 11).
+
+  Draw Call Increase, by ADRD (Mystical), stops the DirectX renderer
+  (rend_dxg.dll) from crashing when one draw is bigger than its 8,192-vertex
+  buffer, for example a replay camera on a high-poly wreck or a large car
+  body. It raises the buffers to 32,768 vertices and 65,535 indices by
+  changing 13 bytes. It is a crash fix, not a frame-rate patch, and the
+  OpenGL renderer does not use it.
+
+  Open the Draw Call Increase card on the main page. With NR2003 closed:
+    - On / off: changes your own rend_dxg.dll in place, and only when all 13
+      bytes hold the expected values. The first change keeps your file as
+      rend_dxg.dll.drawcall-original in the game folder.
+    - With RaceLab: RaceLab pairs NR2003_MS.exe with the stock renderer and
+      NR2003_RaceLabV2.exe with this patched one. Turning it on also sets
+      RaceLab's game EXE to NR2003_RaceLabV2.exe. Turning it off puts the
+      previous EXE back. AI Enhanced restarts by itself to find the game
+      under the new name.
 
 
 --------------------------------------------------------------------------------
@@ -397,8 +580,10 @@ You need your own installed copy of NASCAR Racing 2003 Season.
   %APPDATA%\All In One NR2003 are left in place. Delete that folder by hand
   to remove them too. If you used RaceLab's renderer switch, click
   "Restore original" first, or copy rend_dxg.dll.steelfire-original back
-  over rend_dxg.dll in your game folder. If you installed Dynamic Rubber,
-  use "Undo this install" on its page first: uninstalling the app does not
+  over rend_dxg.dll in your game folder. If you turned on Draw Call
+  Increase, turn it off first (or use its Restore button). If you installed
+  Dynamic Rubber, use "Undo this install" on its page first: uninstalling
+  the app does not
   remove ReShade or the add-on from your game folder. RaceLab, once
   installed from the RaceLab page, stays in your NR2003 folder (with its
   settings and Career saves) until you delete its folder yourself.
@@ -447,10 +632,11 @@ You need your own installed copy of NASCAR Racing 2003 Season.
 
   AI ENHANCED  -  by NR2003_Ryan
     https://www.reddit.com/user/NR2003_Ryan/
-    AI Enhanced v0_2_2b is included. The only change is a small startup patch
+    AI Enhanced v0_2_2b is included with two changes: a small startup patch
     that lets it find a game running under a RaceLab EXE name (see
-    section 8). The environment, MultiGroove, awareness and preset features
-    in the app follow AI Enhanced's own behavior. All credit for those ideas
+    section 8), and the 4GB Patch's large-address flag. The environment,
+    MultiGroove, awareness and preset features in the app follow AI
+    Enhanced's own behavior. All credit for those ideas
     goes to NR2003_Ryan.
 
   DYNAMIC RUBBER  -  by MMCS
@@ -462,6 +648,19 @@ You need your own installed copy of NASCAR Racing 2003 Season.
         official pages when needed. https://reshade.me/
         https://github.com/crosire/d3d8to9
       - Mark Adler's blast decompressor.
+
+  DRAW CALL INCREASE  -  by ADRD (Mystical)
+    The rend_dxg.dll draw-budget patch (version 1.0.0): the 13-byte edit and
+    its byte-by-byte guide, which the Draw Call Increase card applies to
+    your own renderer. Patch (c) 2026 ADRD (Mystical).
+
+  4GB PATCH  -  by NTCore (Daniel Pistelli)
+    https://ntcore.com/4gb-patch/
+    The 4GB Patch's edit (the large-address-aware flag and the PE checksum)
+    is applied to the 32-bit programs included here: AI Enhanced,
+    nr2003_shim.exe and elevate.exe. The NR2003 game EXEs (NR2003.exe,
+    NR2003_RaceLabV2.exe, NR2003_MS.exe) already carry it. RaceLab's own
+    programs are left unchanged.
 
   NR2003 BACKGROUND  -  by NCRDesigns / MiaSquirtle
     Keeping the game's video and sound running when it loses focus.

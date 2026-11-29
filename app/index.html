@@ -18,6 +18,7 @@
     --blue:     #2980b9;
     --font:     'Barlow Condensed', 'Segoe UI', Arial, sans-serif;
   }
+  body[data-theme="modern"] { --bg:#10131b; --card:#1c2230; --border:#2a3344; --border2:#39465d; --text:#f4f6fb; --text-dim:#b0bad0; --text-mid:#c7cee0; --green:#57d6a0; --red:#ff7777; --blue:#a78bfa; --font:'Segoe UI',system-ui,Arial,sans-serif; }
 
   @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&display=swap');
 
@@ -307,12 +308,51 @@
   #mobile-ip { display: none; align-self: stretch; background: #0b0d10; border: 1px solid var(--border2); border-radius: 4px; color: var(--text); padding: 5px 8px; font-size: 12px; }
   #mobile-url { align-self: stretch; font-family: Consolas, 'Courier New', monospace; font-size: 11px; color: var(--text-mid); word-break: break-all; user-select: all; text-align: center; }
   #mobile-close { align-self: stretch; }
+  .home-workflows { display:flex; gap:6px; overflow-x:auto; padding:5px 2px 10px; border-bottom:1px solid var(--border); }
+  .home-workflow { border:1px solid var(--border2); background:var(--card); color:var(--text-mid); border-radius:20px; padding:8px 13px; cursor:pointer; white-space:nowrap; }
+  .home-workflow.on { color:#fff; background:#263f5c; border-color:#4d78a4; }
+  .home-section-heading { display:flex; align-items:baseline; gap:12px; margin:5px 2px 0; flex-wrap:wrap; }
+  .home-section-heading h2 { margin:0; font-size:17px; } .home-section-heading span { color:var(--text-dim); font-size:12px; }
+  body[data-theme="modern"] .home-workflow.on { background:#493878; border-color:#a78bfa; }
+  .settings-search { position:relative; margin:12px 0 8px; }
+  #settings-search { width:100%; padding:12px 42px 12px 40px; border-radius:8px; border:1px solid var(--border2); background:var(--card); color:var(--text); font:inherit; font-size:14px; outline:none; }
+  #settings-search:focus { border-color:#5d8fbd; box-shadow:0 0 0 2px #5d8fbd33; }
+  .search-icon { position:absolute; left:13px; top:11px; font-size:16px; color:var(--text-dim); }
+  .search-hint { position:absolute; right:12px; top:12px; color:var(--text-dim); font-size:11px; }
+  #settings-results { position:absolute; z-index:20; top:calc(100% + 4px); left:0; right:0; display:none; max-height:340px; overflow:auto; background:var(--card); border:1px solid var(--border2); border-radius:8px; box-shadow:0 12px 30px #0009; }
+  #settings-results.open { display:block; }
+  .settings-result { display:block; width:100%; text-align:left; padding:11px 14px; background:transparent; border:0; border-bottom:1px solid var(--border); color:var(--text); cursor:pointer; font:inherit; }
+  .settings-result:hover { background:#263f5c55; }
+  .settings-result strong { display:block; font-size:13px; }
+  .settings-result small { display:block; margin-top:3px; color:var(--text-dim); font-size:11px; }
+  .home-pane { margin-top:10px; }
+  .home-pane[hidden] { display:none; }
+  .modern-pane-title { display:none; }
+  .modern-settings { display:none; }
+  .modern-setting { border:1px solid var(--border2); border-radius:8px; margin:10px 0; overflow:hidden; background:var(--card); }
+  .modern-setting > summary { cursor:pointer; padding:14px 16px; font-size:14px; font-weight:700; list-style:none; display:flex; align-items:center; gap:10px; }
+  .modern-setting > summary::-webkit-details-marker { display:none; }
+  .modern-setting > summary:before { content:'›'; color:var(--blue); font-size:20px; transition:transform .15s; }
+  .modern-setting[open] > summary:before { transform:rotate(90deg); }
+  .modern-setting iframe { display:block; width:100%; min-height:520px; border:0; background:transparent; }
+  body[data-theme="modern"] #content { max-width:1500px; padding:16px 22px 40px; }
+  body[data-theme="modern"] .home-workflows { display:flex; }
+  body[data-theme="modern"] .home-pane .feature-grid { display:none; }
+  body[data-theme="modern"] .modern-pane-title { display:none; }
+  body[data-theme="modern"] .pane-intro { margin:4px 0 12px; }
+  body[data-theme="modern"] .modern-settings { display:block; }
+  body[data-theme="modern"] .modern-setting > summary { background:linear-gradient(90deg,#ffffff08,transparent); }
+  .feature-grid.task-organized { display:block; }
+  .home-pane .feature-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .pane-intro { color:var(--text-dim); margin:2px 0 10px; font-size:12px; }
+  @media(max-width:560px) { .feature-grid, .home-pane .feature-grid { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 
 <!-- Header -->
 <div id="header">
+  <button id="theme-toggle" type="button" aria-label="Switch app appearance" title="Switch between Classic and Modern" style="position:absolute;right:14px;top:12px">◑ Classic</button>
   <img src="static/images/psf_logo.png" alt="All In One NR2003">
   <div id="header-version">v0.9.9 — 15 AUGUST 2026</div>
   <div id="header-disclaimer">DISCLAIMER: This is not the original Project Steelfire Overlays made by steelhorselive. Please, support the original author of this app</div>
@@ -389,6 +429,17 @@
   </div>
 
   <!-- Feature cards -->
+  <nav class="home-workflows" aria-label="Home sections">
+    <button class="home-workflow on" data-home="setup">Before launch</button>
+    <button class="home-workflow" data-home="driving">AI driving</button>
+    <button class="home-workflow" data-home="race-day">Race day &amp; broadcast</button>
+    <button class="home-workflow" data-home="appearance">Graphics &amp; appearance</button>
+  </nav>
+  <div class="settings-search">
+    <span class="search-icon">⌕</span><input id="settings-search" type="search" placeholder="Find a setting… try ‘pit strategy’, ‘stages’, ‘points’, or ‘camera’" autocomplete="off" aria-label="Search settings">
+    <span class="search-hint">Search settings</span><div id="settings-results" role="listbox" aria-label="Matching settings"></div>
+  </div>
+  <div class="home-section-heading"><h2 id="home-section-title">Race setup</h2><span id="home-section-help">Configure the event and season before you start.</span></div>
   <div class="feature-grid">
 
     <!-- Stage Racing -->
@@ -415,21 +466,51 @@
     <!-- AIMOD & AI tweaks -->
     <div class="feature-card stage" id="ai-card" style="cursor:pointer">
       <div class="feat-header">
-        <div class="feat-title"><span class="feat-icon">🧠</span>AIMOD &amp; AI Tweaks</div>
+        <div class="feat-title"><span class="feat-icon">🧠</span>Pit Strategy &amp; Driver Behavior</div>
         <span class="feat-badge stage-off" id="ai-badge">OFF</span>
       </div>
       <div class="feat-desc" id="ai-desc">AIMOD 2.2 strategy, crew chief brain and driver plans + AI Editing tweaks</div>
-      <div class="feat-cta" id="ai-cta">Open AIMOD &amp; tweaks →</div>
+      <div class="feat-cta" id="ai-cta">Configure strategy and behavior →</div>
+    </div>
+
+    <!-- AI control ownership -->
+    <div class="feature-card stage" id="ai-ownership-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🎛️</span>AI Control Priority</div>
+        <span class="feat-badge layout-on">SETUP</span>
+      </div>
+      <div class="feat-desc">Choose who controls each part of the AI: AIMOD, RaceLab, AI Enhanced or NR2003</div>
+      <div class="feat-cta">Choose who controls each behavior →</div>
+    </div>
+
+    <!-- Settings for each track (tracksettings/index.js) -->
+    <div class="feature-card stage" id="track-settings-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🏁</span>Track Settings</div>
+        <span class="feat-badge layout-on" id="track-settings-badge">GENERAL</span>
+      </div>
+      <div class="feat-desc" id="track-settings-desc">Save your settings for one track folder; they load by themselves at that track</div>
+      <div class="feat-cta">Save settings for a track →</div>
+    </div>
+
+    <!-- SuperSpeedWay Adjustments (draft lines, pull-out boost, lane speed boost, RaceLab row lane changes) -->
+    <div class="feature-card stage" id="superspeedway-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🏁</span>Superspeedway Racing</div>
+        <span class="feat-badge stage-off" id="superspeedway-badge">OFF</span>
+      </div>
+      <div class="feat-desc" id="superspeedway-desc">Superspeedways (track_type 4): draft lines, pull-out, passing and lane speed boosts</div>
+      <div class="feat-cta">Configure drafting and lanes →</div>
     </div>
 
     <!-- AI Enhanced (environment: grip + rubber, random rubber, per-track presets) -->
     <div class="feature-card stage" id="aie-card" style="cursor:pointer">
       <div class="feat-header">
-        <div class="feat-title"><span class="feat-icon">🛞</span>AI Enhanced</div>
+        <div class="feat-title"><span class="feat-icon">🛞</span>AI Enhanced Presets</div>
         <span class="feat-badge stage-off" id="aie-badge">OFF</span>
       </div>
       <div class="feat-desc" id="aie-desc">Launch AI Enhanced with All In One NR2003</div>
-      <div class="feat-cta" id="aie-cta">Open AI Enhanced →</div>
+      <div class="feat-cta" id="aie-cta">Manage presets and launch options →</div>
     </div>
 
     <!-- NR2003 Dynamic Rubber (a ReShade add-on: tire rubber builds up on the cars' paint) -->
@@ -442,14 +523,24 @@
       <div class="feat-cta">Open Dynamic Rubber →</div>
     </div>
 
+    <!-- Draw Call Increase (rend_dxg.dll draw-budget patch by ADRD (Mystical)) -->
+    <div class="feature-card stage" id="drawcall-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🧱</span>Draw Call Increase</div>
+        <span class="feat-badge stage-off" id="drawcall-badge">OFF</span>
+      </div>
+      <div class="feat-desc" id="drawcall-desc">Bigger renderer draw buffers: no crash on high-poly wrecks and car bodies</div>
+      <div class="feat-cta">Open Draw Call Increase →</div>
+    </div>
+
     <!-- RaceLab (NR2003 Race Lab beta: launched with the game, its settings here) -->
     <div class="feature-card stage" id="racelab-card" style="cursor:pointer">
       <div class="feat-header">
-        <div class="feat-title"><span class="feat-icon">🧪</span>RaceLab</div>
+        <div class="feat-title"><span class="feat-icon">🧪</span>Traffic, Rivals &amp; Protected Lines</div>
         <span class="feat-badge stage-off" id="racelab-badge">OFF</span>
       </div>
       <div class="feat-desc" id="racelab-desc">Tire failures, crash panels &amp; soft body, traffic yield, drafting rows, allies / rivals, Career</div>
-      <div class="feat-cta">Open RaceLab →</div>
+      <div class="feat-cta">Configure driver relationships and traffic →</div>
     </div>
 
     <!-- RaceVision (TV director) -->
@@ -458,8 +549,8 @@
         <div class="feat-title"><span class="feat-icon">🎥</span>RaceVision</div>
         <span class="feat-badge stage-off" id="rv-badge">OFF</span>
       </div>
-      <div class="feat-desc" id="rv-desc">TV director: cameras, broadcast graphics, phone remote</div>
-      <div class="feat-cta" id="rv-cta">Open RaceVision →</div>
+      <div class="feat-desc" id="rv-desc">Built-in TV director: cameras, broadcast graphics, phone remote</div>
+      <div class="feat-cta" id="rv-cta">Open built-in director →</div>
     </div>
 
     <!-- Layout Editor -->

@@ -231,7 +231,8 @@ class Headless:
         self._was_attached = False
         self._results_error = 0.0
         self._intensity_error = 0.0
-        self._agg_external_off = False       # RaceLab's allies / rivals run in the game: racing intensity & rivals stand aside
+        self._agg_external_off = False       # legacy whole-module ownership override
+        self._rivals_external_off = False    # RaceLab owns relationships; AIMOD aggression remains active
         self._season_rivals = None           # All In One NR2003's season mode: rivalries carried from earlier counted races
         self._race_pairs = {}                # this race: pair -> {'runins', 'settled', 'retaliate'} (kept through the cool-down)
         self._agg_reset_race()
@@ -473,7 +474,8 @@ class Headless:
     # ── settings ──────────────────────────────────────────────────────────────────────────────────────────
     def _load_settings(self, override):
         s = {'patches': list(DEFAULT_PATCHES), 'restore_on_exit': True, 'auto_load': True, 'enabled': True,
-             'make_names': [], 'tank_by_track': {}, 'pit_crew_by_mod': {}, 'team_rules_by_mod': {}, 'teams_by_mod': {}}
+             'make_names': [], 'tank_by_track': {}, 'pit_crew_by_mod': {}, 'team_rules_by_mod': {}, 'teams_by_mod': {},
+             'side_room_percent': 125}
         try:
             with open(self.settings_path, 'r', encoding='utf-8') as f:
                 s.update(json.load(f))
@@ -481,6 +483,10 @@ class Headless:
             pass
         if override:
             s.update(override)
+        try:
+            s['side_room_percent'] = max(100, min(150, int(s.get('side_room_percent', 125))))
+        except (TypeError, ValueError):
+            s['side_room_percent'] = 125
         return migrate_patches(s)
 
     def save_settings(self):
@@ -491,6 +497,11 @@ class Headless:
             log.warning('Could not save settings: %s', e)
 
     def set_setting(self, key, value):
+        if key == 'side_room_percent':
+            try:
+                value = max(100, min(150, int(value)))
+            except (TypeError, ValueError):
+                value = 125
         self.settings[key] = value
         if key == 'enabled':
             self.enabled = bool(value)
@@ -571,6 +582,7 @@ class Headless:
     def public_settings(self):
         return {'patches': list(self.settings.get('patches', [])), 'auto_load': bool(self.settings.get('auto_load', True)),
                 'restore_on_exit': bool(self.settings.get('restore_on_exit', True)), 'second_stops': bool(self.settings.get('second_stops', False)), 'crew_modern': self._crew_modern(), 'adjust_handling': bool(self.settings.get('adjust_handling', True)),
+                'side_room_percent': int(self.settings.get('side_room_percent', 125)),
                 'modern_superspeedway': self.modern_superspeedway, 'mod': self.mod, 'track': self.track, 'gearbox': self.gearbox_state(),
                 'tank_laps_learned': self.learned_tank(), 'track_type': self.track_type(),
                 'crew_brain': bool(self.settings.get('crew_brain', True)), 'force_22_options': bool(self.settings.get('force_22_options', True)),
@@ -1158,6 +1170,7 @@ class Headless:
         damage and his teammates (aggression.py). SHADOW decides and logs, writes nothing."""
         p = self.params
         pm = self.game.pm
+        rivals_on = bool(p.rivals_on and not self._rivals_external_off)
         mode = p.agg_mode if p.agg_mode in agg.MODES else agg.OFF
         if self._agg_external_off:
             mode = agg.OFF
@@ -1166,13 +1179,36 @@ class Headless:
         if mode != self._agg_mode:
             n = self.agg_writer.restore(pm)          # every car back to his own value before the new mode
             self.intensity.reset()
+            self._ss_agg_bucket = None
             log.info('Racing intensity: %s%s', mode.upper(), (' (own values back on %d cars)' % n) if n else '')
             self._agg_mode = mode
         cfg = self.intensity.cfg
-        cfg.mode, cfg.strength, cfg.teams = mode, p.agg_strength, p.behavior_teams
+        base_strength = max(0, min(150, int(p.agg_strength)))
+        effective_strength = base_strength
+        if mode in (agg.ON, agg.SHADOW) and ctx.race and base_strength > 0 and self.track_type() == SUPERSPEEDWAY:
+            try:
+                total = max(float(ctx.total or 0), float(snap.laps_total or 0), float(self.engine.ot_total or 0))
+                lap_now = max(0.0, float(ctx.lap_now or 0))
+                race_progress = min(1.0, lap_now / total) if total > 0 else None
+            except (TypeError, ValueError):
+                race_progress = None
+            if race_progress is not None:
+                race_progress = max(self._ss_agg_progress, race_progress)
+                self._ss_agg_progress = race_progress
+                # Raise the AIMOD aggression strength across the whole event, independently of stage breaks.
+                # Its existing phase logic still handles stage-end intensity, battles, damage, and teammate guards.
+                effective_strength = min(150, int(base_strength * (1.0 + 0.70 * race_progress) + 0.5))
+                bucket = min(10, int(race_progress * 10))
+                if bucket != self._ss_agg_bucket:
+                    log.info('Superspeedway passing ramp: lap %d/%d, race %d%%, intensity %d%% (preset %d%%)',
+                             int(lap_now), int(total + 0.5), int(race_progress * 100 + 0.5), effective_strength,
+                             base_strength)
+                    self._ss_agg_bucket = bucket
+        cfg.mode, cfg.strength, cfg.teams = mode, effective_strength, p.behavior_teams
         self.engine.rival_events = []
         self._rival_onscreen = None
         if mode == agg.OFF:
+            self.agg_writer.apply_side(pm, self._side_room_scales(cars), shadow=not self.game.write_enabled)
             return
         w = self.agg_writer
         held_nums = showdown_lock.read()                      # tools\aggression_probe.py --showdown owns these cars
@@ -1223,10 +1259,10 @@ class Headless:
         book = self.rivals
         book.teammates, book.retaliation = p.rivals_teammates, p.rivals_retaliate
         book.teams = {int(c.number): c.team for c in cars}
-        pairs = self._rival_pairs() if p.rivals_list else set()
+        pairs = self._rival_pairs() if rivals_on and p.rivals_list else set()
         if pairs != book.pairs:
             book.set_pairs(pairs)
-        player = self._player_car(snap) if p.rivals_player else None
+        player = self._player_car(snap) if p.rivals_player and rivals_on else None
         book.player = int(player.number) if player is not None else None
         temper = {int(c.number): c.temper for c in cars}
         green = snap.flag == mm.FLAG_GREEN
@@ -1249,14 +1285,14 @@ class Headless:
                                    other=con.nb, old=con.da, new=con.db, mode=mode,
                                    detail=(('aggressor #%s' % agg_num) if agg_num != '' else 'side by side')
                                    + (', boosted' if boosted else ''))
-                if p.rivals_on:
+                if rivals_on:
                     ev += book.runin(con, lap, temper, boosted)
-            if p.rivals_on:
+            if rivals_on:
                 if self._agg_prev_flag == mm.FLAG_GREEN and not green:
                     ev += book.caution(t, lap)
                 ev += book.update(lap, {int(c.number): (c.damage, c.on_track) for c in cars})
         self._agg_prev_flag, self._agg_prev_t = snap.flag, t
-        out = self.intensity.tick(ctx, cars, w.orig, book if p.rivals_on else None,
+        out = self.intensity.tick(ctx, cars, w.orig, book if rivals_on else None,
                                   [player] if player is not None else [], temper)
 
         by_num = {int(c.number): c for c in cars}
@@ -1307,22 +1343,38 @@ class Headless:
             self._agg_summary('stage %s' % self._agg_stage)
         self._agg_stage = stage
         w.apply(pm, out.targets, shadow=(mode == agg.SHADOW))
-        scales = {}
+        scales = self._side_room_scales(cars)
         if mode == agg.ON and p.agg_side_pad < 100:
             k = p.agg_side_pad / 100.0
             for idx, st in self.intensity.state.items():
                 own = w.orig.get(idx)
                 if st.target is not None and own is not None and st.target > own + 0.05:
-                    scales[idx] = k
-        w.apply_side(pm, scales, shadow=(mode == agg.SHADOW))
-        if p.rivals_on:
+                    scales[idx] = max(scales.get(idx, 1.0), k)
+        w.apply_side(pm, scales, shadow=(mode == agg.SHADOW or not self.game.write_enabled))
+        if rivals_on:
             self._update_rival_onscreen(pm, snap.cars)
+
+    def _side_room_scales(self, cars):
+        """Keep additional AI-to-AI lateral room even when RaceLab owns aggression and rivals."""
+        pct = max(100, min(150, int(self.settings.get('side_room_percent', 125))))
+        scale = pct / 100.0
+        out = {}
+        for car in cars or []:
+            try:
+                slot = int(car.idx)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if 2 <= slot < 43:
+                out[slot] = scale
+        return out
 
     def _agg_reset_race(self):
         self._agg_seed = None
         self._agg_new, self._agg_new_t = 0, 0.0
         self._agg_prev_flag, self._agg_prev_t = None, 0.0
         self._agg_stage = None
+        self._ss_agg_bucket = None
+        self._ss_agg_progress = 0.0
         self._agg_stats = {'changes': 0, 'contacts': 0, 'boosted_contacts': 0, 'green_s': 0.0, 'peak': 0.0}
         self._rival_log = []
 
@@ -1388,11 +1440,20 @@ class Headless:
 
     # for All In One NR2003's AIMOD window: the rivals list of the loaded mod, the cars to pick from, the rivals card
     def set_external_off(self, on):
-        """RaceLab (SpinMod.dll) runs its own allies / rivals in the game: racing intensity off (every driver's own aggression back)"""
+        """Legacy whole-module ownership override; RaceLab uses set_external_rivals_off now."""
         on = bool(on)
         if on != self._agg_external_off:
             self._agg_external_off = on
             log.info('Racing intensity & rivals: %s', 'standing aside (RaceLab runs its own allies / rivals)' if on else 'back (RaceLab stopped)')
+        return on
+
+    def set_external_rivals_off(self, on):
+        """RaceLab owns allies / rivals; keep AIMOD's independent racing-intensity controller active."""
+        on = bool(on)
+        if on != self._rivals_external_off:
+            self._rivals_external_off = on
+            log.info('AIMOD rivals: %s (racing intensity remains active)',
+                     'standing aside for RaceLab relationships' if on else 'back')
         return on
 
     def rivals_state(self):
@@ -1768,7 +1829,9 @@ class Headless:
             self.tire_model.save()
         self._save_learned_tank()
         st.update({
-            'flag': snap.flag, 'session': snap.session, 'lap': int(snap.laps_done), 'laps_total': snap.laps_total,
+            'flag': snap.flag, 'session': snap.session, 'race': snap.session == mm.SESSION_RACE,
+            'on_road': [int(c.idx) for c in snap.cars if c.valid and c.on_pit_road],
+            'lap': int(snap.laps_done), 'laps_total': snap.laps_total,
             'laps_to_go': res.laps_to_go, 'tank_laps': snap.tank_laps, 'model': self.tire_model.summary(),
             'learned': list(got) if got else None, 'stops_logged': len(self.pit_events),
             'gate': self.pitgate.status, 'gate_held': self._gate_held_total})

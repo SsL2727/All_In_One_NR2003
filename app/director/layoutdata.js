@@ -64,7 +64,7 @@ function snapshot(f, ov, d, R, extra) {
   if (f && f.order) {
     for (const car of f.order) {
       const st = x.stats ? x.stats.get(car.slot) : null;
-      const a = x.art ? x.art(car.num) || {} : {};
+      const a = x.art ? x.art(car.num, car.name || [car.first, car.last].filter(Boolean).join(' ')) || {} : {};
       const nm = a.nameOv || null;
       cars[car.slot] = {
         number: car.num, first: (nm && nm.first) || car.first || '', last: (nm && nm.last) || car.last || car.name || '', pos: car.pos,

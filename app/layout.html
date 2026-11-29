@@ -35,6 +35,9 @@
     color: #fff;
     margin-right: 8px;
   }
+  .monitor-pick { display:flex; align-items:center; gap:7px; white-space:nowrap; color:#aaa; font-size:11px; }
+  #graphics-monitor-select { max-width:260px; background:#0e1014; border:1px solid #343943; border-radius:4px; padding:5px 7px; color:#e0e4ec; font-size:12px; }
+  #graphics-monitor-status { color:#7f8794; font-size:10px; }
 
   button {
     border: none;
@@ -245,6 +248,10 @@
 <div id="toolbar">
   <h2>Layout Editor</h2>
   <button class="btn-secondary" id="bg-btn">📷 Set Background</button>
+  <label class="monitor-pick" for="graphics-monitor-select">Graphics monitor
+    <select id="graphics-monitor-select" disabled><option>Reading displays…</option></select>
+  </label>
+  <span id="graphics-monitor-status">Applies to all All In One graphics</span>
   <div id="toolbar-right">
     <button class="btn-secondary" id="master-obs-btn">📋 Copy Master OBS URL</button>
     <button class="btn-secondary" id="racestats-btn">📊 Copy Race Stats URL</button>
@@ -411,6 +418,7 @@ async function init() {
   const config    = await window.shl.getConfig();
   const profData  = await window.shl.getProfiles();
   const seriesList = await window.shl.getSeries();
+  const displayInfo = await window.shl.getGraphicsDisplays().catch(() => ({ displays: [], selectedId: '' }));
   const active    = profData.active || 'Default';
 
   // Store in module-level so setupSidebar can access it
@@ -432,6 +440,26 @@ async function init() {
 
   // Update title to show active profile
   document.querySelector('#toolbar h2').textContent = `Layout Editor — ${active}`;
+
+  const displaySelect = document.getElementById('graphics-monitor-select');
+  const displayStatus = document.getElementById('graphics-monitor-status');
+  const displays = Array.isArray(displayInfo.displays) ? displayInfo.displays : [];
+  displaySelect.innerHTML = displays.map(d => `<option value="${String(d.id).replace(/[&<>\"]/g, '')}">Monitor ${d.index}${d.primary ? ' (Primary)' : ''} — ${d.width} × ${d.height}</option>`).join('');
+  displaySelect.disabled = displays.length < 1;
+  if (displays.length) displaySelect.value = String(displayInfo.selectedId || displays.find(d => d.primary)?.id || displays[0].id);
+  displaySelect.addEventListener('change', async () => {
+    displaySelect.disabled = true;
+    displayStatus.textContent = 'Moving graphics…';
+    try {
+      const result = await window.shl.setGraphicsDisplay(displaySelect.value);
+      if (!result || !result.ok) throw new Error((result && result.message) || 'Could not select that monitor.');
+      displayInfo.selectedId = result.id;
+      displayStatus.textContent = 'Graphics moved to the selected monitor.';
+    } catch (e) {
+      displayStatus.textContent = e.message || 'Could not move graphics.';
+      displaySelect.value = String(displayInfo.selectedId || displays.find(d => d.primary)?.id || displays[0].id);
+    } finally { displaySelect.disabled = displays.length < 2; }
+  });
 
   // Get actual NR2003 resolution and compute preview scale
   const res = await window.shl.getResolution();

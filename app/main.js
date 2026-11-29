@@ -16,8 +16,10 @@ const { PlayerOverlayWindow } = require('./playeroverlaywindow');
 const { RadioVoiceWindow } = require('./aimod/voicewindow');
 const { RcGfxWindow } = require('./rcgfxwindow');
 const { RaceVisionService } = require('./racevision');
+const { driverImageSlug } = require('./driver-image');
 const { AimodService } = require('./aimod/service');
 const { AiEnhancedService } = require('./aie/service');
+const { DraftLineService } = require('./draftline');
 const Wtdc = require('./windtunnel/wtdc');
 const WindTunnelPro = require('./windtunnel/protune');
 const { WindTunnelControl } = require('./windtunnel/control');
@@ -1010,10 +1012,16 @@ function enterEditModeFor(id) {
 }
 
 let isQuitting = false;
+function configuredGraphicsDisplay() {
+  if (!config || config.graphicsDisplayId === undefined || config.graphicsDisplayId === null || config.graphicsDisplayId === '') return null;
+  return screen.getAllDisplays().find(d => String(d.id) === String(config.graphicsDisplayId)) || null;
+}
+function graphicsDisplay() { return configuredGraphicsDisplay() || screen.getPrimaryDisplay(); }
+
 function exitEditMode(quitting) {
   editModeActive = false;
   const widgets = getActiveWidgets();
-  const { x: dispX, y: dispY } = screen.getPrimaryDisplay().bounds;
+  const { x: dispX, y: dispY } = graphicsDisplay().bounds;
   for (const [id, win] of Object.entries(overlayWindows)) {
     if (!win || win.isDestroyed()) continue;
     win.setIgnoreMouseEvents(true, { forward: true });
@@ -1064,10 +1072,31 @@ function exitEditMode(quitting) {
 
 
 
+// Raise one overlay to the top of the topmost windows. On the primary monitor moveTop() does it. On another monitor it does not:
+// Electron's moveTop() also sets the window's position and size again, which on a monitor scaled differently from the primary one can
+// move the window instead of only raising it, and the game going full screen there (a display mode change) can leave the overlay under
+// it. There the topmost flag is taken off and put back, which puts the window at the top of the topmost band without moving it.
+function raiseOverlay(win) {
+  try {
+    if (!win || win.isDestroyed() || !win.isVisible()) return;
+    const prim = screen.getPrimaryDisplay(), d = screen.getDisplayMatching(win.getBounds());
+    if (!d || !prim || d.id === prim.id) { win.moveTop(); return; }
+    win.setAlwaysOnTop(false); win.setAlwaysOnTop(true, 'screen-saver');
+  } catch (e) { /* closing */ }
+}
+// a display change (the game going full screen changes the display mode of its monitor, a monitor added or removed, a scale change):
+// every overlay raised again at once and once more after the change has settled
+function raiseAllOverlays() { for (const w of Object.values(overlayWindows)) raiseOverlay(w); }
+app.whenReady().then(() => {
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => { setTimeout(raiseAllOverlays, 300); setTimeout(raiseAllOverlays, 2000); });
+});
+
+// the process list is shared and cached (extmods.js runningNames, 2 s): the pages poll this, and an uncached tasklist on every call
+// stalled the main process while the game was closed
 function isNR2003Running() {
   try {
-    const result  = execSync('tasklist /NH /FO CSV', { windowsHide: true, timeout: 2000, encoding: 'utf8' }).toLowerCase();
-    return gameExe.names(config).some(n => result.includes('"' + n.toLowerCase() + '"'));
+    const names = ext.runningNames(undefined, Date.now(), 2000);
+    return gameExe.names(config).some(n => names.has(String(n).toLowerCase()));
   } catch(e) { return false; }
 }
 
@@ -1341,7 +1370,16 @@ function setActiveWidgets(widgets) {
   config.profiles[config.activeProfile].widgets = widgets;
 }
 
+// holdSaves(fn): the saveConfig() calls made inside fn become one write when it ends (a track's settings load through ~10 setters, each
+// of which saves). Nested holds write once, at the outermost end; the write happens even if fn throws.
+let _saveHold = 0, _savePending = false;
+function holdSaves(fn) {
+  _saveHold++;
+  try { return fn(); }
+  finally { if (--_saveHold === 0 && _savePending) { _savePending = false; saveConfig(); } }
+}
 function saveConfig() {
+  if (_saveHold > 0) { _savePending = true; return; }
   const tmp = CONFIG_PATH + '.tmp';
   const data = JSON.stringify(config, null, 2);
   try {
@@ -1639,7 +1677,16 @@ function launchNR2003() {
           // NR2003 Background (built in): started suspended so the sound flags are set before the game makes a sound
           // RaceLab on: its injector starts the game with SpinMod.dll (RaceLab can't be loaded into a game something else started).
           // NR2003 Background, if on, then attaches to the running game at once (backgroundSoon) instead of starting it itself.
-          const useRaceLab = !!(raceLab.cfg().enabled && raceLab.dir());
+          let useRaceLab = !!(raceLab.cfg().enabled && raceLab.dir());
+          if (useRaceLab) {
+            const ownerProfile = raceLab.applyOwnershipProfile();
+            if (!ownerProfile.ok) {
+              useRaceLab = false;
+              const msg = ownerProfile.text + ' Starting NR2003 without RaceLab.';
+              console.error('[racelab]', msg);
+              mainWindow?.webContents.send('launch-countdown', msg);
+            }
+          }
           let bgStarted = false;
           if (config.background && config.background.on && !useRaceLab) {
             try { const r = background.launch(config.nr2003_exe, nr2003Dir); bgStarted = true; if (!r.sound.ok) mainWindow?.webContents.send('launch-countdown', 'Background: ' + r.sound.msg); }
@@ -1764,7 +1811,7 @@ function reopenOverlays() {
       if (!win || win.isDestroyed() || !win.isVisible()) continue;
       // a window that lost its topmost flag (whatever took it) gets it back; checking reads the window style only, no repaint
       try { if (!win.isAlwaysOnTop()) win.setAlwaysOnTop(true, 'screen-saver'); } catch(e) {}
-      try { win.moveTop(); } catch(e) {}
+      raiseOverlay(win);
     }
   }, Math.round(_aotMs / _aotSlices));
   scheduleLowerPriority();
@@ -1811,8 +1858,7 @@ function createOverlayWindow(id) {
     return null;
   }
 
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { x: dispX, y: dispY } = primaryDisplay.bounds;
+  const { x: dispX, y: dispY } = graphicsDisplay().bounds;
 
   // Slot support — tower and ticker are slot containers
   const isSlot = w && w.skins && w.activeSkin;
@@ -1884,7 +1930,7 @@ function createOverlayWindow(id) {
   });
   // Shown again after being hidden (RaceVision hides these widgets during a replay), a window can come back without its topmost flag on
   // Windows, and the periodic moveTop below can't lift a window that isn't topmost above the game: put it back on top whenever it shows.
-  win.on('show', () => { try { if (!win.isDestroyed()) { win.setAlwaysOnTop(true, 'screen-saver'); win.moveTop(); } } catch (e) { /* closing */ } });
+  win.on('show', () => { try { if (!win.isDestroyed()) { win.setAlwaysOnTop(true, 'screen-saver'); raiseOverlay(win); } } catch (e) { /* closing */ } });
 
   const series      = config.series || 'default';
   const seriesList  = scanSeries();
@@ -2015,6 +2061,7 @@ function createMainWindow() {
     webPreferences: {
       nodeIntegration:  false,
       contextIsolation: true,
+      nodeIntegrationInSubFrames: true,
       sandbox: false,
       preload:          path.join(__dirname, 'preload.js'),
       webSecurity:      false,
@@ -2288,7 +2335,7 @@ ipcMain.handle('snap-window', (e) => {
   if (!win || win.isDestroyed()) return;
   const [x, y]     = win.getPosition();
   const [w, h]      = win.getSize();
-  const disp        = screen.getPrimaryDisplay().bounds;
+  const disp        = screen.getDisplayMatching(win.getBounds()).bounds;
   let nx = x, ny = y;
   // Only snap if the edge is close to the screen boundary
   if (Math.abs(x - disp.x)                       < SNAP_THRESHOLD) nx = disp.x;
@@ -2351,6 +2398,28 @@ ipcMain.handle('switch-slot-skin', (e, { slotId, skinId }) => {
     if (skin?.enabled) createOverlayWindow(slotId);
   }
   return true;
+});
+
+ipcMain.handle('get-graphics-displays', () => {
+  const primaryId = screen.getPrimaryDisplay().id;
+  const displays = screen.getAllDisplays().map((d, i) => ({
+    id: String(d.id), index: i + 1, primary: d.id === primaryId,
+    width: d.bounds.width, height: d.bounds.height, x: d.bounds.x, y: d.bounds.y,
+  }));
+  const selected = graphicsDisplay();
+  return { displays, selectedId: String(selected.id) };
+});
+ipcMain.handle('set-graphics-display', (e, id) => {
+  const display = screen.getAllDisplays().find(d => String(d.id) === String(id));
+  if (!display) return { ok: false, message: 'That monitor is no longer available.' };
+  config.graphicsDisplayId = display.id;
+  saveConfig();
+  const bounds = display.bounds;
+  for (const win of [tvOverlayWin, wipeWin]) {
+    if (win && !win.isDestroyed()) { try { win.setBounds(bounds); } catch (err) { /* display may be changing */ } }
+  }
+  reopenOverlays();
+  return { ok: true, id: String(display.id) };
 });
 
 ipcMain.handle('set-slot-skin-enabled', (e, { slotId, enabled }) => {
@@ -2458,7 +2527,9 @@ ipcMain.handle('get-stage-racing-config', () => {
   return config.stageRacing || { enabled: false, numStages: 0, inputMode: 'percent', percentages: [], laps: [] };
 });
 
-ipcMain.handle('save-stage-racing-config', (e, sr) => {
+ipcMain.handle('save-stage-racing-config', (e, sr) => saveStageRacingConfig(sr));
+function saveStageRacingConfig(sr) {
+  sr = sr || {};
   const prev = config.stageRacing || {};
   const keep = (k, d) => (sr[k] !== undefined ? sr[k] : (prev[k] !== undefined ? prev[k] : d));
   const stagesOff = !!keep('stagesOff', false);
@@ -2481,7 +2552,7 @@ ipcMain.handle('save-stage-racing-config', (e, sr) => {
   config.stageRacing = next;
   saveConfig();
   return true;
-});
+}
 
 ipcMain.handle('set-stage-racing-enabled', (e, enabled) => {
   config.stageRacing = config.stageRacing || { enabled: false, numStages: 0, inputMode: 'percent', percentages: [], laps: [] };
@@ -3738,14 +3809,15 @@ function startRaceControl() {
     // the qualifying timing box over the game (RaceControl 1.1.0)
     qualBoxWin = new QualBoxWindow({
       BrowserWindow, screen, ipcMain, getService: () => raceControl, log: (m) => console.log(m),
+      getGraphicsDisplay: configuredGraphicsDisplay,
       saveLayout: (l) => raceControl.setConfig({ QualBox: l }),
     });
     qualBoxWin.start();
     // the player's banner, ready card and the broadcast panel (RaceControl 1.2.0)
-    playerOverlayWin = new PlayerOverlayWindow({ BrowserWindow, screen, ipcMain, getService: () => raceControl, log: (m) => console.log(m) });
+    playerOverlayWin = new PlayerOverlayWindow({ BrowserWindow, screen, ipcMain, getService: () => raceControl, getGraphicsDisplay: configuredGraphicsDisplay, log: (m) => console.log(m) });
     playerOverlayWin.start();
     // the choose cone board and caution panel over the game
-    rcGfxWin = new RcGfxWindow({ BrowserWindow, screen, ipcMain, getService: () => raceControl, log: (m) => console.log(m) });
+    rcGfxWin = new RcGfxWindow({ BrowserWindow, screen, ipcMain, getService: () => raceControl, getGraphicsDisplay: configuredGraphicsDisplay, log: (m) => console.log(m) });
     rcGfxWin.start();
   } catch (e) { console.error('[racecontrol] failed to start:', e); raceControl = null; }
 }
@@ -3819,7 +3891,11 @@ function startAimod() {
     radioVoice = new RadioVoiceWindow({ BrowserWindow, ipcMain, getRadioConfig: () => { try { return aimod ? aimod.radioConfig() : {}; } catch (e) { return {}; } },
       onSubtitle: (info) => { if (aimod) aimod.setSubtitle(info); } });          // AIMOD 2.2's subtitle box, drawn by the graphics window
     aimod = new AimodService({
-      raceLabOwns: () => raceLabOwns('relationships'),        // RaceLab's allies / rivals drive the AI: racing intensity & rivals stand aside
+      // AI Ownership: AIMOD's rivals and its racing intensity each run only while that aspect is AIMOD's
+      raceLabOwns: () => aiOwner('rivals') !== 'aimod',
+      raceLabOwnsRacecraft: () => aiOwner('intensity') !== 'aimod',
+      rivalsOwnerName: () => OWNER_LABEL[aiOwner('rivals')] || 'NR2003',
+      racecraftOwnerName: () => OWNER_LABEL[aiOwner('intensity')] || 'NR2003',
       raceLabCard: () => raceLabCard(),                        // ... and the rivals card shows RaceLab's rival (else trusted ally) next to the car on TV
       onSpeech: (msgs) => radioVoice && radioVoice.say(msgs),
       userData: USER_DATA, getConfig: () => config, saveConfig: () => saveConfig(), log: (m) => console.log(m),
@@ -3919,7 +3995,7 @@ function openAiWindow() {
 ipcMain.handle('open-ai-window', () => { openAiWindow(); return true; });
 
 let aimodWindow = null;
-// RaceLab (NR2003 Race Lab beta): launched with the game, its settings edited here, All In One NR2003's overlapping AI writers stand aside while it runs
+// RaceLab (NR2003 Race Lab beta): AIO applies the saved ownership profile; protected rows remain with RaceLab
 const { RaceLabService } = require('./racelab');
 const raceLabRel = require('./racelab/relations');
 const { readField: readDirectorField } = require('./director/field');
@@ -3927,6 +4003,9 @@ const { readField: readDirectorField } = require('./director/field');
 const bundledRaceLabZip = () => { try { const d = path.join(INSTALL_DIR, 'RaceLab'); const z = fs.readdirSync(d).filter(n => /\.zip$/i.test(n) && /racelab/i.test(n)).sort().pop(); return z ? path.join(d, z) : ''; } catch (e) { return ''; } };
 const raceLab = new RaceLabService({ getConfig: () => config, saveConfig: () => saveConfig(), log: (m) => console.log(m), gameRunning: () => nr2003Running || isNR2003Running(), bundledZip: bundledRaceLabZip });
 const raceLabOwns = (what) => { try { return raceLab.owns(what); } catch (e) { return false; } };
+// the owner of one AI Ownership aspect (racelab/index.js OWNERS): 'aimod' | 'racelab' | 'aie' | 'native'
+const aiOwner = (aspect) => { try { return raceLab.ownership()[aspect]; } catch (e) { return ''; } };
+const OWNER_LABEL = { aimod: 'AIMOD', racelab: 'RaceLab', aie: 'AI Enhanced', native: 'NR2003' };
 // RaceLab's allies / rivals reach All In One NR2003 like AIMOD's racing intensity & rivals do (racelab/relations.js): the TV director, the
 // battle label and story line, the rivals card, and the Season Tracker. They need the field: numbers, driver names (RaceLab's driver ids
 // are the names) and positions - the TV director's when it runs, else read here.
@@ -3971,6 +4050,23 @@ function openRubberWindow() {
   rubberWindow.on('closed', () => { rubberWindow = null; });
 }
 ipcMain.handle('open-rubber-window', () => { openRubberWindow(); return true; });
+// Draw Call Increase (app/drawcall, ADRD's rend_dxg.dll draw-budget patch): applied in place, keeping RaceLab's exe / renderer pair
+const { DrawCallService } = require('./drawcall');
+const drawCall = new DrawCallService({ getConfig: () => config, saveConfig: () => saveConfig(), log: (m) => console.log(m),
+  gameRunning: () => nr2003Running || isNR2003Running(), raceLab: () => raceLab });
+drawCall.registerIpc({ ipcMain });
+let drawCallWindow = null;
+function openDrawCallWindow() {
+  if (drawCallWindow && !drawCallWindow.isDestroyed()) { drawCallWindow.focus(); return; }
+  drawCallWindow = new BrowserWindow({
+    width: 720, height: 640, minWidth: 560, minHeight: 460, title: 'Draw Call Increase — All In One NR2003',
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), webSecurity: false },
+  });
+  drawCallWindow.setMenuBarVisibility(false);
+  drawCallWindow.loadFile('drawcall.html');
+  drawCallWindow.on('closed', () => { drawCallWindow = null; });
+}
+ipcMain.handle('open-drawcall-window', () => { openDrawCallWindow(); return true; });
 let raceLabWindow = null;
 function openRaceLabWindow() {
   if (raceLabWindow && !raceLabWindow.isDestroyed()) { raceLabWindow.focus(); return; }
@@ -3983,9 +4079,104 @@ function openRaceLabWindow() {
   raceLabWindow.on('closed', () => { raceLabWindow = null; });
 }
 ipcMain.handle('open-racelab-window', () => { openRaceLabWindow(); return true; });
+let aiOwnershipWindow = null;
+function openAiOwnershipWindow() {
+  if (aiOwnershipWindow && !aiOwnershipWindow.isDestroyed()) { aiOwnershipWindow.focus(); return; }
+  aiOwnershipWindow = new BrowserWindow({
+    width: 900, height: 780, minWidth: 760, minHeight: 620,
+    title: 'AI Ownership — All In One NR2003',
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), webSecurity: false },
+  });
+  aiOwnershipWindow.setMenuBarVisibility(false);
+  aiOwnershipWindow.loadFile('ai-ownership.html');
+  aiOwnershipWindow.on('closed', () => { aiOwnershipWindow = null; });
+}
+ipcMain.handle('open-ai-ownership-window', () => { openAiOwnershipWindow(); return true; });
+// SuperSpeedWay Adjustments: draft lines, pull-out boost, lane speed boost (draftline/index.js) and RaceLab's protected-row lane changes
+let superspeedwayWindow = null;
+function openSuperspeedwayWindow() {
+  if (superspeedwayWindow && !superspeedwayWindow.isDestroyed()) { superspeedwayWindow.focus(); return; }
+  superspeedwayWindow = new BrowserWindow({
+    width: 900, height: 820, minWidth: 700, minHeight: 600,
+    title: 'SuperSpeedWay Adjustments — All In One NR2003',
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), webSecurity: false },
+  });
+  superspeedwayWindow.setMenuBarVisibility(false);
+  superspeedwayWindow.loadFile('superspeedway.html');
+  superspeedwayWindow.on('closed', () => { superspeedwayWindow = null; });
+}
+ipcMain.handle('open-superspeedway-window', () => { openSuperspeedwayWindow(); return true; });
+// RaceLab row-change followers (racelab/follow.js): checked every 3 s while NR2003 runs with RaceLab's SpinMod.dll loaded
+const { RowFollow } = require('./racelab/follow');
+const rowFollow = new RowFollow({
+  mem: new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || ''),
+  enabled: () => raceLab.rowFollow().on && aiOwner('grooves') === 'racelab',   // only with RaceLab's protected rows
+  safeRows: () => aiOwner('grooves') === 'racelab',   // widen RaceLab's own full-sweep rejoin gap checks for every protected-row move
+  perSide: () => raceLab.rowFollow().perSide,
+  log: (t) => {
+    console.log(t);
+    try { raceLab.log(t); } catch (e) { /* ignore */ }
+    try { fs.appendFileSync(path.join(USER_DATA, 'racelab-safety.log'), new Date().toISOString() + ' ' + t + '\r\n'); } catch (e) { /* optional diagnostic log */ }
+  },
+});
+// an error here leaves RaceLab's lane-change safety changes unmade: written to racelab-safety.log too (once per message), not only the console
+let rowFollowErr = '';
+setInterval(() => {
+  try { rowFollow.tick(); rowFollowErr = ''; } catch (e) {
+    const t = '[row follow] error, lane safety changes not made: ' + (e && e.message || e);
+    console.log(t);
+    if (t !== rowFollowErr) { rowFollowErr = t; try { fs.appendFileSync(path.join(USER_DATA, 'racelab-safety.log'), new Date().toISOString() + ' ' + t + '\r\n'); } catch (_) { /* optional */ } }
+  }
+}, 3000);
+// RaceLab finish aggression (racelab/finish.js): 100% pass-attempt chance for the final N laps, set live in SpinMod.dll from NR2003's lap count
+const { FinishAggression } = require('./racelab/finish');
+const finishAggression = new FinishAggression({
+  mem: new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || ''),
+  want: () => raceLab.finalLapAggression() && aiOwner('passing') === 'racelab',
+  laps: () => raceLab.finalLapLaps(),
+  log: (t) => { console.log(t); try { raceLab.log(t); } catch (e) { /* ignore */ } },
+});
+setInterval(() => { try { finishAggression.tick(); } catch (e) { console.log('[finish aggression] ' + e.message); } }, 1000);
+// RaceLab quick rows (racelab/quickrows.js): protected rows taken a few seconds after the race's green flag, not after a whole settle lap
+const { QuickRows } = require('./racelab/quickrows');
+const quickRows = new QuickRows({
+  mem: new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || ''),
+  want: () => raceLab.quickRows().on && aiOwner('grooves') === 'racelab',
+  seconds: () => raceLab.quickRows().seconds,
+  log: (t) => { console.log(t); try { raceLab.log(t); } catch (e) { /* ignore */ } },
+});
+setInterval(() => { try { quickRows.tick(); } catch (e) { console.log('[quick rows] ' + e.message); } }, 500);
+// random row targets (racelab/rowtargets.js): RaceLab's protected-row targets re-split now and then under green
+const { RowTargets } = require('./racelab/rowtargets');
+const rowTargets = new RowTargets({
+  mem: new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || ''),
+  want: () => raceLab.rowTargets().on && aiOwner('grooves') === 'racelab',
+  settings: () => raceLab.rowTargets(),
+  log: (t) => { console.log(t); try { raceLab.log(t); } catch (e) { /* ignore */ } try { fs.appendFileSync(path.join(USER_DATA, 'racelab-safety.log'), new Date().toISOString() + ' ' + t + '\r\n'); } catch (e) { /* optional diagnostic log */ } },
+});
+setInterval(() => { try { rowTargets.tick(); } catch (e) { console.log('[row targets] ' + e.message); } }, 1000);
+// RaceLab's protected-row window (racelab/protectwindow.js): to the flag with "whole race" on (RaceLab caps it at 90%), and RaceLab's
+// lap count put right when a restarted race kept counting from the last run
+const { ProtectedWindow } = require('./racelab/protectwindow');
+const protectedWindow = new ProtectedWindow({
+  mem: new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || ''),
+  wholeRace: () => raceLab.protectedAllRace() && aiOwner('grooves') === 'racelab',
+  log: (t) => { console.log(t); try { raceLab.log(t); } catch (e) { /* ignore */ } },
+});
+setInterval(() => { try { protectedWindow.tick(); } catch (e) { console.log('[protected rows] ' + e.message); } }, 1000);
+ipcMain.handle('ai-ownership:state', () => ({ ownership: raceLab.ownership(), laneChanges: raceLab.laneChanges(), passingAggression: raceLab.passingAggression(), finalLapAggression: raceLab.finalLapAggression(), finalLapLaps: raceLab.finalLapLaps(), finish: finishAggression.status(), quickRows: Object.assign(raceLab.quickRows(), { status: quickRows.status() }), rowTargets: Object.assign(raceLab.rowTargets(), { status: rowTargets.status() }), protectedAllRace: raceLab.protectedAllRace(), rowFollow: Object.assign(raceLab.rowFollow(), { status: rowFollow.status() }), active: raceLab.active(), aie: aieOwnership.state() }));
+ipcMain.handle('ai-ownership:set-row-follow', (_e, p) => { const r = raceLab.setRowFollow(p); try { rowFollow.tick(); } catch (e) { /* the next tick */ } return Object.assign(r, { status: rowFollow.status() }); });
+ipcMain.handle('ai-ownership:set-lanes', (_e, level) => raceLab.setLaneChanges(level));
+ipcMain.handle('ai-ownership:set-passing-aggression', (_e, level) => raceLab.setPassingAggression(level));
+ipcMain.handle('ai-ownership:set-protected', (_e, on) => raceLab.setProtectedAllRace(on === true));
+ipcMain.handle('ai-ownership:set-row-targets', (_e, p) => { const r = raceLab.setRowTargets(p); try { rowTargets.tick(); } catch (e) { /* the next tick */ } return Object.assign(r, { status: rowTargets.status() }); });
+ipcMain.handle('ai-ownership:set-quick-rows', (_e, p) => { const r = raceLab.setQuickRows(p); try { quickRows.tick(); } catch (e) { /* the next tick */ } return Object.assign(r, { status: quickRows.status() }); });
+ipcMain.handle('ai-ownership:set', (_e, p) => raceLab.setOwnership(p));
 ipcMain.handle('racelab:state', () => raceLab.state());
 ipcMain.handle('racelab:set', (e, p) => raceLab.set(p));
 ipcMain.handle('racelab:set-tuning', (e, m) => raceLab.setTuning(m));
+ipcMain.handle('racelab:set-final-lap-aggression', (_e, on) => raceLab.setFinalLapAggression(on === true));
+ipcMain.handle('racelab:set-final-lap-laps', (_e, n) => raceLab.setFinalLapLaps(n));
 ipcMain.handle('racelab:enable', (e, on) => raceLab.setEnabled(on));
 ipcMain.handle('racelab:game-exe', (e, name) => raceLab.setGameExe(name));
 ipcMain.handle('racelab:renderer-switch', () => raceLab.switchRenderer());
@@ -4075,7 +4266,7 @@ function tvOverlaySend(o) {
   const want = !!(o && o.on);
   if (want && !tvOverlayWin) {
     try {
-      const b = screen.getPrimaryDisplay().bounds;
+      const b = graphicsDisplay().bounds;
       tvOverlayWin = new BrowserWindow({
         x: b.x, y: b.y, width: b.width, height: b.height, transparent: true, frame: false, alwaysOnTop: true, skipTaskbar: true, resizable: false, focusable: false, show: false, hasShadow: false,
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), webSecurity: false },
@@ -4099,7 +4290,7 @@ let wipeWin = null, wipeLoaded = null, wipeSeq = 0;
 const wipeCovered = new Map();
 function wipeWindow() {
   if (wipeWin && !wipeWin.isDestroyed()) return;
-  const b = screen.getPrimaryDisplay().bounds;
+  const b = graphicsDisplay().bounds;
   wipeWin = new BrowserWindow({
     x: b.x, y: b.y, width: b.width, height: b.height, transparent: true, frame: false, alwaysOnTop: true, skipTaskbar: true, resizable: false, focusable: false, show: false, hasShadow: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
@@ -4170,15 +4361,29 @@ function startAie() {
   if (aie) return;
   try {
     aie = new AiEnhancedService({
-      raceLabOwns: () => raceLabOwns('lines'),                // RaceLab's racing lines: tandem / MultiGroove and our race line stand aside
+      raceLabOwns: () => raceLabOwns('lines'),                // RaceLab owns racing decisions; AIE permits only the separate AIMOD pit-cycle overlay
       userData: USER_DATA, getConfig: () => config, saveConfig: () => saveConfig(), log: (m) => console.log(m),
       externalRunning: () => { for (const n of ext.runningNames(undefined, Date.now(), 4000)) if (/^ai enhanced.*\.exe$/.test(n)) return true; return false; },   // never run both
       runningNames: () => ext.runningNames(undefined, Date.now(), 4000),
       getPitLanePlan: () => aimod ? aimod.getPitLanePlan() : null,
+      engineBoost: (i) => (draftLine ? draftLine.factor(i) : 1),     // Draft Lines, multiplied in while the built-in AI Enhanced writes the stat bytes
     });
     aie.registerIpc({ ipcMain, dialog });
     aie.start();
   } catch (e) { console.error('[aie] failed to start:', e); aie = null; }
+}
+// Draft Lines: at Daytona / Talladega, the longer a nose-to-tail line, the faster its cars (1 % for 2 cars up to 3 % for 8 or more)
+let draftLine = null;
+function startDraftLine() {
+  if (draftLine) return;
+  try {
+    draftLine = new DraftLineService({
+      getConfig: () => config, saveConfig: () => saveConfig(), log: (m) => console.log(m),
+      statsWrittenElsewhere: () => !!(aie && aie.writesStats()),
+    });
+    draftLine.registerIpc({ ipcMain });
+    draftLine.start();
+  } catch (e) { console.error('[draft-lines] failed to start:', e); draftLine = null; }
 }
 function startWindTunnelControl() {
   if (windTunnelControl) return;
@@ -4239,36 +4444,242 @@ function aieProcs() {
   } catch (e) { return []; }
 }
 let aieChild = null, aieStartedAt = 0;      // the AI Enhanced this app started (closed again when the app quits)
+let aieStartedFor = { pid: 0, game: '' };  // the game exe name that AI Enhanced was given (AIE_GAME_EXE is read once, when it starts)
+const aieGameName = () => path.basename(gameExe.launchExe(config) || 'NR2003.exe');
+// the game exe changed (Draw Call Increase / RaceLab's game EXE): the AI Enhanced this app started still looks for the old name, so start it again
+function aieFollowGameExe(why) {
+  const game = aieGameName();
+  if (!aieStartedFor.pid || aieStartedFor.game.toLowerCase() === game.toLowerCase()) return false;
+  const ours = aieProcs().filter(p => p.pid === aieStartedFor.pid);
+  if (!ours.length) { aieStartedFor = { pid: 0, game: '' }; return false; }
+  console.log('[aie] game exe is now ' + game + ' (' + why + '), AI Enhanced was started for ' + aieStartedFor.game + ': restarting it');
+  try { process.kill(aieStartedFor.pid); } catch (e) { /* gone */ }
+  aieStartedFor = { pid: 0, game: '' }; aieStartedAt = 0;
+  setTimeout(() => console.log('[aie] restart', JSON.stringify(launchAiEnhanced())), 1500);
+  return true;
+}
 function launchAiEnhanced() {
+  if (aieFollowGameExe('launch')) return { ok: true, restarting: true };
   const procs = aieProcs();
-  if (procs.some(p => p.window && !p.hung)) return { ok: true, already: true };
+  if (procs.some(p => p.window && !p.hung)) {
+    if (!procs.some(p => p.pid === aieStartedFor.pid)) console.log('[aie] an AI Enhanced not started by this app is running; it keeps the game name it was started with (this app would give it ' + aieGameName() + ')');
+    return { ok: true, already: true };
+  }
   // running but hung or windowless: a leftover (unless it is the one just started, still opening its window) - close it, start a fresh one
   if (procs.length && Date.now() - aieStartedAt < 20000) return { ok: true, already: true };
   for (const p of procs) { try { process.kill(p.pid); console.log('[aie] closed an AI Enhanced that was ' + (p.hung ? 'not responding' : 'running with no window') + ' (pid ' + p.pid + ')'); } catch (e) { /* gone */ } }
   const exe = aieExePath();
   if (!exe) return { ok: false, error: 'AI Enhanced is missing from this install.' };
   // AIE_GAME_EXE: the game's exe name (RaceLab's builds keep theirs, e.g. NR2003_MS.exe); this AI Enhanced build looks for that name
-  const game = path.basename(gameExe.launchExe(config) || 'NR2003.exe');
+  const game = aieGameName();
   try {
     aieChild = spawn(exe, [], { cwd: path.dirname(exe), detached: true, stdio: 'ignore', env: Object.assign({}, process.env, { AIE_GAME_EXE: game }) });
     aieChild.on('exit', () => { aieChild = null; });
-    aieChild.unref(); aieStartedAt = Date.now();
+    aieChild.unref(); aieStartedAt = Date.now(); aieStartedFor = { pid: aieChild.pid, game };
     console.log('[aie] started', exe, 'for', game); return { ok: true };
   } catch (e) { return { ok: false, error: e.message }; }
 }
+// AI Ownership for AI Enhanced: each of its modules (tandem, side draft, pit adjust, long run, grip, MultiGroove, Awareness, self spins,
+// rubber) is held off while its aspect belongs to another app or to NR2003 (aie/ownership.js). Applies live, every half second, to the AI Enhanced this app ships.
+// ── Settings for each track (tracksettings/index.js) ─────────────────────────
+// A set per track folder (e.g. daytona_bbmc_2020), loaded when NR2003 loads that folder. Only racing settings are in a set: master switches,
+// paths, ports, hotkeys and window / overlay positions stay general.
+const { TrackSettings } = require('./tracksettings');
+const pickOut = (obj, deny) => { const o = JSON.parse(JSON.stringify(obj || {})); for (const k of deny) delete o[k]; return o; };
+const TS_DENY = {
+  raceControl: ['enabled', 'dryRun', 'tracks', 'LivePage', 'LivePort', 'LiveLan', 'OverlayFeed', 'OverlaysDrawnBy', 'BoardPos', 'CautionPos', 'PauseKey'],
+  aimod: ['enabled', 'dryRun', 'crewPort', 'crewBeta', 'imported', 'patchesV22', 'patchesV38', 'patchesV39', 'pitBoardPos', 'pitBoardArt', 'showPitBoard', 'pitBoardHold', 'restoreOnExit'],
+  ai: ['enabled', 'dryRun'],
+};
+const trackSections = {
+  raceControl: {
+    label: 'RaceControl (cautions, restarts, pace car, qualifying)',
+    get: () => pickOut(raceControl ? raceControl.cfg() : config.raceControl, TS_DENY.raceControl),
+    apply: (v) => { if (raceControl) raceControl.setConfig(v); else { config.raceControl = Object.assign(config.raceControl || {}, v); saveConfig(); } },
+  },
+  stages: {
+    label: 'Stage plan',
+    // stageRacing.enabled follows whether the Stage Racing window is open (openStageRaceWindow / its 'closed' handler), so it is not part
+    // of a set: a set keeps it as it is, and "Stages off" (a real choice) can still differ per track
+    get: () => pickOut(config.stageRacing, ['enabled']),
+    apply: (v) => {
+      const winOpen = !!(stageRaceWindow && !stageRaceWindow.isDestroyed());
+      saveStageRacingConfig(Object.assign({}, v, { enabled: winOpen }));
+      mainWindow?.webContents.send('stage-race-status', !!(config.stageRacing && config.stageRacing.enabled));
+    },
+  },
+  stageGuard: {
+    label: 'Stage guard',
+    get: () => JSON.parse(JSON.stringify(stageFeed ? stageFeed.cfg() : (config.stageGuard || {}))),
+    apply: (v) => { if (stageFeed) stageFeed.setGuard(v); else { config.stageGuard = Object.assign(config.stageGuard || {}, v); saveConfig(); } },
+  },
+  aimod: {
+    label: 'AIMOD (pit strategy, fuel, crew chief)',
+    get: () => pickOut(aimod ? aimod.cfg() : config.aimod, TS_DENY.aimod),
+    apply: (v) => { if (aimod) aimod.setConfig(v); else { config.aimod = Object.assign(config.aimod || {}, v); saveConfig(); } },
+  },
+  ai: {
+    label: 'AI behavior adjustments',
+    get: () => pickOut(aiService ? aiService.cfg() : config.ai, TS_DENY.ai),
+    apply: (v) => { if (aiService) aiService.setConfig(v); else { config.ai = Object.assign(config.ai || {}, v); saveConfig(); } },
+  },
+  draftLine: {
+    label: 'SuperSpeedWay adjustments (draft lines, pull-out, passing, lane boosts)',
+    get: () => JSON.parse(JSON.stringify(config.draftLine || {})),
+    apply: (v) => { if (draftLine) draftLine.set(v); else { config.draftLine = v; saveConfig(); } },
+  },
+  raceLab: {
+    label: 'RaceLab racing choices (AI ownership, lane changes, passing aggression, protected rows, finish aggression)',
+    note: 'AI ownership, lane changes, passing aggression and whole-race protected rows reach RaceLab the next time All In One NR2003 launches NR2003 (RaceLab reads them only when it starts). Finish aggression and row followers change right away.',
+    live: false,
+    get: () => ({ ownership: raceLab.ownership(), laneChanges: raceLab.laneChanges(), passingAggression: raceLab.passingAggression(), protectedAllRace: raceLab.protectedAllRace(),
+      finalLapAggression: raceLab.finalLapAggression(), finalLapLaps: raceLab.finalLapLaps(), rowFollow: raceLab.rowFollow(), quickRows: raceLab.quickRows(), rowTargets: raceLab.rowTargets() }),
+    apply: (v) => {
+      if (v.ownership) raceLab.setOwnership(v.ownership);
+      if (v.laneChanges) raceLab.setLaneChanges(v.laneChanges);
+      if (v.passingAggression != null) raceLab.setPassingAggression(v.passingAggression);
+      if (typeof v.protectedAllRace === 'boolean') raceLab.setProtectedAllRace(v.protectedAllRace);
+      if (typeof v.finalLapAggression === 'boolean') raceLab.setFinalLapAggression(v.finalLapAggression);
+      if (v.finalLapLaps != null) raceLab.setFinalLapLaps(v.finalLapLaps);
+      if (v.rowFollow) raceLab.setRowFollow(v.rowFollow);
+      if (v.quickRows) raceLab.setQuickRows(v.quickRows);
+      if (v.rowTargets) raceLab.setRowTargets(v.rowTargets);
+    },
+  },
+};
+trackSections.aieControl = {
+  label: 'AI Enhanced (special modes, their options, grip and rubber)',
+  get: () => { const v = JSON.parse(JSON.stringify(aieControl.cfg())); delete v.enabled; delete v.hideWindow; delete v.startWithGame; return v; },
+  apply: (v) => aieControl.set(v),
+};
+const trackMem = new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || '');
+const TRACK_NAME_ADDR = 0x8c6080;   // NR2003's loaded track folder name (tracks\<name>), as draftline/index.js and aie/service.js read it
+const trackSettings = new TrackSettings({
+  getConfig: () => config, saveConfig: () => saveConfig(), sections: trackSections, batch: (fn) => holdSaves(fn),
+  trackName: () => (trackMem.attach() ? (trackMem.readCString(TRACK_NAME_ADDR, 64) || '') : ''),
+  log: (t) => console.log(t),
+});
+setInterval(() => { try { trackSettings.tick(); } catch (e) { console.log('[track settings] ' + e.message); } }, 2000);
+ipcMain.handle('track-settings:state', () => trackSettings.state());
+ipcMain.handle('track-settings:save', (_e, name) => trackSettings.saveFor(name));
+ipcMain.handle('track-settings:load', (_e, name) => trackSettings.load(name));
+ipcMain.handle('track-settings:remove', (_e, name) => trackSettings.remove(name));
+ipcMain.handle('track-settings:copy', (_e, from, to) => trackSettings.copy(from, to));
+ipcMain.handle('track-settings:set', (_e, p) => trackSettings.set(p));
+// a track's saved settings to a file to share, and a shared file back in
+ipcMain.handle('track-settings:export', async (e, name) => {
+  const r = trackSettings.exportSet(name);
+  if (!r.ok) return r;
+  const safe = String(r.file.track).replace(/[^\w.-]+/g, '_');
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const pick = await dialog.showSaveDialog(win, { title: 'Export the settings for ' + r.file.track, defaultPath: path.join(app.getPath('documents'), safe + '.aiotrack.json'), filters: [{ name: 'All In One NR2003 track settings', extensions: ['json'] }] });
+  if (pick.canceled || !pick.filePath) return { ok: false, message: 'Not exported.' };
+  fs.writeFileSync(pick.filePath, JSON.stringify(r.file, null, 2));
+  trackSettings.log('exported the settings for ' + r.file.track + ' to ' + pick.filePath);
+  return { ok: true, message: 'Exported the settings for ' + r.file.track + ' (' + r.file.sections.length + ' sections) to ' + pick.filePath + '.' };
+});
+ipcMain.handle('track-settings:import', async (e, as) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const pick = await dialog.showOpenDialog(win, { title: 'Import track settings', filters: [{ name: 'All In One NR2003 track settings', extensions: ['json'] }], properties: ['openFile'] });
+  if (pick.canceled || !pick.filePaths || !pick.filePaths[0]) return { ok: false, message: 'Not imported.' };
+  let file = null;
+  try { const raw = fs.readFileSync(pick.filePaths[0], 'utf8'); if (raw.length > 5e6) throw new Error('too big'); file = JSON.parse(raw); } catch (err) { return { ok: false, message: 'Could not read that file: ' + err.message }; }
+  return trackSettings.importSet(file, as);
+});
+let trackSettingsWindow = null;
+function openTrackSettingsWindow() {
+  if (trackSettingsWindow && !trackSettingsWindow.isDestroyed()) { trackSettingsWindow.focus(); return; }
+  trackSettingsWindow = new BrowserWindow({
+    width: 860, height: 760, minWidth: 700, minHeight: 560,
+    title: 'Track Settings — All In One NR2003',
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), webSecurity: false },
+  });
+  trackSettingsWindow.setMenuBarVisibility(false);
+  trackSettingsWindow.loadFile('track-settings.html');
+  trackSettingsWindow.on('closed', () => { trackSettingsWindow = null; });
+}
+ipcMain.handle('open-track-settings-window', () => { openTrackSettingsWindow(); return true; });
+const { AieOwnership } = require('./aie/ownership');
+const aieOwnership = new AieOwnership({
+  mem: new Win32Memory(AIE_EXE),
+  ownership: () => raceLab.ownership(),
+  log: (t) => console.log(t),
+});
+setInterval(() => { try { if (!aieControl.cfg().enabled) aieOwnership.tick(); } catch (e) { /* the next tick */ } }, 500);   // stands aside while AIO runs AI Enhanced
+// All In One NR2003 runs AI Enhanced (aie/control.js): its settings are made on the AI Enhanced page, its own window is hidden. The modules
+// are applied through AI Enhanced's own tick boxes and Apply buttons, the option values written where its Options pop-ups keep them.
+// RaceLab's track corridor for the track NR2003 has loaded: RaceLab logs "[LaneCorridor] state=LOADED track=<folder> records=... orientation=..."
+// when it has the track's minrace.lp / maxrace.lp corridor. Read from the end of SpinMod.log (it grows to hundreds of MB), at most every 10 s
+// until found, then kept for that track. -> { track, records, orientation } or null
+let corridorCache = { track: '', at: 0, value: null, pos: -1 };
+function raceLabCorridor() {
+  let track = '';
+  try { track = trackMem.attach() ? (trackMem.readCString(TRACK_NAME_ADDR, 64) || '') : ''; } catch (e) { track = ''; }
+  if (!track) return null;
+  if (corridorCache.track === track && (corridorCache.value || Date.now() - corridorCache.at < 10000)) return corridorCache.value;
+  const pos = corridorCache.track === track ? corridorCache.pos : -1;      // read only what was added since the last look at this track
+  corridorCache = { track, at: Date.now(), value: null, pos };
+  const d = raceLab.dir();
+  if (!d) return null;
+  let text = '';
+  try {
+    const file = path.join(d, 'SpinMod.log'), st = fs.statSync(file);
+    const from = pos >= 0 && pos <= st.size ? Math.max(pos - 4096, st.size - 16 * 1024 * 1024) : Math.max(0, st.size - 16 * 1024 * 1024), n = st.size - from;
+    const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(Math.max(0, n));
+    try { if (n > 0) fs.readSync(fd, buf, 0, n, from); } finally { fs.closeSync(fd); }
+    corridorCache.pos = st.size;
+    text = buf.toString('latin1');
+  } catch (e) { return null; }
+  const want = track.toLowerCase();
+  let hit = null;
+  for (const m of text.matchAll(/\[LaneCorridor\] state=LOADED track=(\S+) records=(\d+)[^\r\n]*?orientation=([^\s.]+(?:,[^\s.]+)?)/g)) {
+    if (m[1].toLowerCase() === want) hit = { track: m[1], records: Number(m[2]), orientation: m[3] };
+  }
+  corridorCache.value = hit;
+  return hit;
+}
+const { AieControl } = require('./aie/control');
+const { win: aieWin } = require('./aie/win32ui');
+const aieControl = new AieControl({
+  mem: new Win32Memory(AIE_EXE), win: aieWin,
+  getConfig: () => config, saveConfig: () => saveConfig(),
+  owner: (aspect) => aiOwner(aspect),
+  gameRunning: () => nr2003Running || trackMem.attach(),   // the shared process snapshot (ai/memory.js), no tasklist
+  launch: () => launchAiEnhanced(),
+  raceLabCorridor: () => raceLabCorridor(),
+  // the loaded track folder and NR2003's session byte (0 = no session), for random rubber; 0x97b114 = the byte AI Enhanced watches to load lap files
+  gameInfo: () => (trackMem.attach() ? { track: trackMem.readCString(TRACK_NAME_ADDR, 64) || '', session: trackMem.readU8(0x73bab8) || 0, inSession: trackMem.readU8(0x97b114) || 0 } : null),
+  // kept in aie.log too (AI Enhanced's own log), so what was applied in a race can be read afterwards
+  log: (t) => { console.log(t); try { fs.appendFileSync(path.join(USER_DATA, 'aie.log'), new Date().toISOString() + ' ' + t + '\n'); } catch (e) { /* optional diagnostic log */ } },
+});
+setInterval(() => { try { aieControl.tick(); } catch (e) { console.log('[aie control] ' + e.message); } }, 1000);
+// AI Enhanced's INI Files and Race tabs, edited and run in All In One NR2003 (aie/tweaks.js)
+const { AieTweaks } = require('./aie/tweaks');
+const aiePresetIni = (id) => {
+  try { const e = aie && aie.presets && aie.presets.get(id); if (!e) return null; const s = require('./aie/presets').summarize(e.preset); return { name: e.name, ini: s.iniSettings || {} }; } catch (err) { return null; }
+};
+const aieTweaks = new AieTweaks({
+  mem: new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || ''),
+  getConfig: () => config, saveConfig: () => saveConfig(), presetIni: aiePresetIni,
+  engineOwnsIni: () => (config.aie && config.aie.enabled && config.aie.dryRun === false ? "The built-in AI Enhanced engine is on, and its own INI tab writes these values." : ''),
+  log: (t) => { console.log(t); try { fs.appendFileSync(path.join(USER_DATA, 'aie.log'), new Date().toISOString() + ' ' + t + '\n'); } catch (e) { /* optional diagnostic log */ } },
+});
+setInterval(() => { try { aieTweaks.tick(); } catch (e) { console.log('[aie ini/race] ' + e.message); } }, 1000);
+ipcMain.handle('aie-tweaks:state', () => {
+  let presets = [];
+  try { presets = aie && aie.presets ? aie.presets.all().map(p => ({ id: p.id, name: p.name, ini: Object.keys((aiePresetIni(p.id) || {}).ini || {}).length })) : []; } catch (e) { presets = []; }
+  return Object.assign(aieTweaks.status(), { params: aieTweaks.list(), presets });
+});
+ipcMain.handle('aie-tweaks:set', (_e, p) => { const r = aieTweaks.set(p); try { aieTweaks.tick(); } catch (e) { /* the next tick */ } return r; });
+ipcMain.handle('aie-tweaks:check-ini', (_e, text) => require('./aie/tweaks').parseIni(text));
+ipcMain.handle('aie-control:state', () => Object.assign(aieControl.state(), { onStart: !!(config.aieLaunch && config.aieLaunch.onStart), running: aieRunning() }));
+ipcMain.handle('aie-control:set', (_e, p) => { const r = aieControl.set(p); try { aieControl.tick(); } catch (e) { /* the next tick */ } return Object.assign(r, { onStart: !!(config.aieLaunch && config.aieLaunch.onStart), running: aieRunning() }); });
+ipcMain.handle('aie-control:clean-track', () => aieControl.cleanTrack());
+ipcMain.handle('aie-control:roll', () => { aieControl.roll('Roll now'); try { aieControl.tick(); } catch (e) { /* the next tick */ } return Object.assign(aieControl.state(), { onStart: !!(config.aieLaunch && config.aieLaunch.onStart), running: aieRunning() }); });
+ipcMain.handle('aie-control:launch', () => launchAiEnhanced());
+setInterval(() => { try { aieFollowGameExe('game exe changed'); } catch (e) { /* the next check */ } }, 5000);
 ipcMain.handle('aie-launch:get', () => ({ onStart: !!(config.aieLaunch && config.aieLaunch.onStart), running: aieRunning() }));
 ipcMain.handle('aie-launch:set', (e, on) => { config.aieLaunch = { onStart: !!on }; saveConfig(); return { onStart: !!on, running: aieRunning() }; });
-let aieEditorWindow = null;
-function openAieEditorWindow() {
-  if (aieEditorWindow && !aieEditorWindow.isDestroyed()) { aieEditorWindow.focus(); return; }
-  // AI Enhanced's Lap File Editor window: 900 wide, as tall as the screen less 80 (at least 400)
-  const edH = Math.max(400, ((require('electron').screen.getPrimaryDisplay().workAreaSize || {}).height || 900) - 80);
-  aieEditorWindow = new BrowserWindow({ width: 900, height: edH, minWidth: 420, minHeight: 400, title: 'Lap File Editor', backgroundColor: '#505050',
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), webSecurity: false } });
-  aieEditorWindow.setMenuBarVisibility(false); aieEditorWindow.loadFile('aieeditor.html');
-  aieEditorWindow.on('closed', () => { aieEditorWindow = null; });
-}
-ipcMain.handle('open-aie-editor', () => { openAieEditorWindow(); return true; });
 let windTunnelStudioWindow = null;
 function openWindTunnelStudio() {
   if (windTunnelStudioWindow && !windTunnelStudioWindow.isDestroyed()) { windTunnelStudioWindow.focus(); return; }
@@ -4582,6 +4993,7 @@ app.whenReady().then(() => {
   startRaceControl();
   startAimod();
   try { seasonService && seasonService._pushRivals(); } catch (e) { /* no season yet */ }
+  startDraftLine();
   startAie();
   if (config.aieLaunch && config.aieLaunch.onStart) setTimeout(() => console.log('[aie] launch on start', JSON.stringify(launchAiEnhanced())), 1500);
   startWindTunnelControl();
@@ -4657,6 +5069,8 @@ ipcMain.handle('background:set', (e, patch) => {
 });
 
 app.on('before-quit', () => {
+  try { aieTweaks?.stop(); } catch (e) { /* ignore */ }            // the game's own INI values back
+  try { rowTargets?.stop(); } catch (e) { /* ignore */ }          // RaceLab's own row targets back
   try { if (backgroundPoll) clearInterval(backgroundPoll); background?.stop(); backgroundMem?.detach(); } catch (e) { /* ignore */ }
   try { windTunnelControl?.stop(); } catch (e) { /* ignore */ }
   try { seasonService?.stop(); } catch(e) {}
@@ -4670,6 +5084,7 @@ app.on('before-quit', () => {
   try { aimod?.stop(); } catch(e) {}           // restores the game's patched bytes and the normal pit crew
   // (no Superspeedway Lines in All In One NR2003)          // puts the game's race line and lane limits back
   try { aie?.stop(); } catch(e) {}             // puts the driver stats back
+  try { draftLine?.stop(); } catch(e) {}       // puts the engine bytes back
   try { if (aieChild && aieChild.pid) process.kill(aieChild.pid); } catch(e) {}   // the AI Enhanced this app started: not left running on its own
   try { field?.stop(); } catch(e) {}           // puts the AI roster back as it was
   try { director?.stop(); } catch(e) {}        // removes the camera hook
@@ -5123,6 +5538,10 @@ ipcMain.handle('get-series-car-data', (e, id) => {
     ...Array.from({length:900}, (_,i) => String(i+100))
   ];
   const result = {};
+  try {
+    result.$nameHeadshots = fs.readdirSync(path.join(SERIES_DIR, id, 'headshots', 'by-name'))
+      .filter(f => /^[a-z0-9-]+\.png$/i.test(f)).map(f => f.slice(0, -4).toLowerCase());
+  } catch (_) { result.$nameHeadshots = []; }
   ALL_NUMS.forEach(n => {
     const hasNum  = fs.existsSync(path.join(numDir,  n + '.png'));
     const hasHead = fs.existsSync(path.join(headDir, n + '.png'));
@@ -5136,6 +5555,48 @@ ipcMain.handle('get-series-car-data', (e, id) => {
     }
   });
   return result;
+});
+
+function safeSeriesDirectory(id) {
+  const root = path.resolve(SERIES_DIR), dir = path.resolve(root, String(id == null ? '' : id));
+  return dir !== root && path.dirname(dir) === root ? dir : '';
+}
+ipcMain.handle('get-series-driver-image-mode', (_e, id) => {
+  const dir = safeSeriesDirectory(id);
+  if (!dir) return false;
+  const map = config.driverImagesByName && typeof config.driverImagesByName === 'object' && !Array.isArray(config.driverImagesByName) ? config.driverImagesByName : {};
+  return map[path.basename(dir)] === true;
+});
+ipcMain.handle('set-series-driver-image-mode', (_e, id, enabled) => {
+  const dir = safeSeriesDirectory(id);
+  if (!dir) return { ok: false, error: 'Invalid series.' };
+  if (!config.driverImagesByName || typeof config.driverImagesByName !== 'object' || Array.isArray(config.driverImagesByName)) config.driverImagesByName = {};
+  config.driverImagesByName[path.basename(dir)] = enabled === true;
+  saveConfig();
+  if (director && director.art) director.art.scan(true);
+  return { ok: true, enabled: config.driverImagesByName[path.basename(dir)] };
+});
+ipcMain.handle('browse-series-driver-image', async (_e, id, name) => {
+  const dir = safeSeriesDirectory(id), slug = driverImageSlug(name);
+  if (!dir || !slug) return { ok: false, error: 'Enter a driver name first.' };
+  const result = await dialog.showOpenDialog(seriesEditorWindow || mainWindow, {
+    title: `Select a driver image for ${String(name).trim().slice(0, 80)}`,
+    filters: [{ name: 'PNG Image', extensions: ['png'] }], properties: ['openFile'],
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+  const destDir = path.join(dir, 'headshots', 'by-name');
+  fs.mkdirSync(destDir, { recursive: true });
+  const filename = slug + '.png';
+  fs.copyFileSync(result.filePaths[0], path.join(destDir, filename));
+  if (director && director.art) director.art.scan(true);
+  return { ok: true, slug, filename };
+});
+ipcMain.handle('clear-series-driver-image', (_e, id, name) => {
+  const dir = safeSeriesDirectory(id), slug = driverImageSlug(name);
+  if (!dir || !slug) return false;
+  try { fs.unlinkSync(path.join(dir, 'headshots', 'by-name', slug + '.png')); } catch (_) { return false; }
+  if (director && director.art) director.art.scan(true);
+  return true;
 });
 
 // Get a URL to a series asset for display in the renderer

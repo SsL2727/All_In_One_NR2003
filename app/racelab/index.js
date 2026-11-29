@@ -1,7 +1,7 @@
 // RaceLab (NR2003 Race Lab, nine-series beta) built into All In One NR2003 as a companion: RaceLab's features run inside the game (SpinMod.dll,
 // injected by SpinModLauncher.exe - AI racecraft, tire failures, crash panels / soft body, traffic yield, drafting rows, allies / rivals,
 // Career). All In One NR2003 launches NR2003 through it, edits its settings in RaceLab's own files (SpinMod.ini, CupPanelTuning.ini - RaceLab's
-// launcher sees the same values), and while RaceLab drives the AI, All In One NR2003's own overlapping AI writers stand aside (owns()).
+// launcher sees the same values), AIO applies the user's AI ownership selections at launch and keeps protected rows with RaceLab.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +10,129 @@ const gameExe = require('../gameexe');
 const rel = require('./relations');
 
 const LAUNCHER = 'SpinModLauncher.exe', INI = 'SpinMod.ini', TUNING = 'CupPanelTuning.ini', LOG = 'SpinMod.log', RELATIONS = 'RaceLabV2Relationships.ini';
+// AI Ownership: every AI aspect has its own owner. 'native' = no add-on: NR2003's own AI does it. Each aspect lists only the apps that
+// really have that feature: AIMOD (racing intensity, rivals), RaceLab (SpinMod.ini sections, applied at launch), AI Enhanced (one module
+// flag each in the running exe, aie/ownership.js, applied live).
+const OWNERS = Object.freeze({
+  intensity:     ['aimod', 'native'],              // AIMOD racing intensity + race-long aggression ramp
+  passing:       ['racelab', 'native'],            // RaceLab DynamicPassing (passing, late-race attacks)
+  leaderDefense: ['racelab', 'native'],            // RaceLab LeaderDefense
+  awareness:     ['racelab', 'aie', 'native'],     // RaceLab AIAwarenessObserver requests / AI Enhanced Awareness
+  grooves:       ['racelab', 'aie', 'native'],     // RaceLab protected rows / AI Enhanced MultiGroove
+  packStrategy:  ['racelab', 'aie', 'native'],     // RaceLab SuperspeedwayStrategy / AI Enhanced Single Pack
+  wake:          ['racelab', 'native'],            // RaceLab SuperspeedwayWake tuning, three-row balance, corner distance guard
+  bumpDraft:     ['racelab', 'aie', 'native'],     // RaceLab bump drafting / AI Enhanced tandem drafting
+  sideDraft:     ['aie', 'native'],                // AI Enhanced side drafting
+  trafficYield:  ['racelab', 'native'],            // RaceLab TrafficYield
+  allies:        ['racelab', 'native'],            // RaceLab AllyCooperation
+  rivals:        ['racelab', 'aimod', 'native'],   // RaceLab RivalrySystem / AIMOD rivals (needs AIMOD intensity)
+  pitRepairs:    ['racelab', 'native'],            // RaceLab PitService damage-repair assists
+  pitVariation:  ['aie', 'native'],                // AI Enhanced pit adjustments
+  longRun:       ['aie', 'native'],                // AI Enhanced long run spread
+  trackGrip:     ['aie', 'native'],                // AI Enhanced environment grip
+  rubber:        ['aie', 'native'],                // AI Enhanced rubber build-up
+  selfSpins:     ['aie', 'native'],                // AI Enhanced self spins
+});
+const OWNERSHIP_FIELDS = Object.keys(OWNERS);
+const OWNERSHIP_DEFAULTS = Object.freeze({ intensity: 'aimod', passing: 'racelab', leaderDefense: 'native', awareness: 'native', grooves: 'racelab',
+  packStrategy: 'native', wake: 'native', bumpDraft: 'native', sideDraft: 'native', trafficYield: 'native', allies: 'racelab', rivals: 'racelab',
+  pitRepairs: 'racelab', pitVariation: 'aie', longRun: 'aie', trackGrip: 'aie', rubber: 'aie', selfSpins: 'aie' });
+// the four combined systems of the earlier AI Ownership window, carried over to the separate aspects
+function migrateOwnership(old, raceLabOn) {
+  const o = {}, rc = old.racecraft, ss = old.superspeedway;
+  if (rc) { o.intensity = rc === 'aimod' ? 'aimod' : 'native'; o.passing = o.leaderDefense = rc === 'racelab' ? 'racelab' : 'native'; o.awareness = rc === 'racelab' || rc === 'aie' ? rc : 'native'; }
+  if (ss) { o.packStrategy = o.wake = ss === 'racelab' ? 'racelab' : 'native'; o.bumpDraft = ss === 'racelab' || ss === 'aie' ? ss : 'native'; o.sideDraft = ss === 'aie' ? 'aie' : 'native'; }
+  if (old.trafficYield) o.trafficYield = old.trafficYield === 'racelab' ? 'racelab' : 'native';
+  if (old.relationships) { o.allies = old.relationships === 'racelab' ? 'racelab' : 'native'; o.rivals = old.relationships === 'aimod' || !raceLabOn ? 'aimod' : 'racelab'; }
+  if (o.rivals === 'aimod' && o.intensity === 'native') o.rivals = 'native';
+  return o;
+}
+// RaceLab aspects that run inside RaceLab's racing-lines module (Modules.RacingLinesEnabled)
+const LINES_MODULE = ['passing', 'leaderDefense', 'awareness', 'grooves', 'packStrategy', 'wake', 'bumpDraft', 'trafficYield'];
+// How often AI cars change lanes while RaceLab's protected rows hold the pack (speedway and superspeedway tracks, types 1-4: the only
+// tracks with protected rows, so short tracks and road courses are not affected). Each level sets RaceLab's own row controls
+// (SETTINGS GUIDE.txt). Rows remain assigned throughout the race. Recovery is deliberately spaced (3-8 seconds),
+// mass outside-row recruitment is disabled because the balanced field split already fills all three rows, and
+// neighbor-follow is opt-in to avoid turning one merge into several simultaneous merges. Passing remains available.
+const LANE_DEFAULT = 'more';
+const PASSING_AGGRESSION_DEFAULT = 90;
+const ROW_KEEP = { RowHoldLossGraceMs: '2500', RowHoldMinimumPartners: '1' };
+const LANE_LEVELS = Object.freeze({
+  packaged: { DraftRecoveryIntervalMs: '8000', OutsideRecruitmentStartDelayMs: '6000', OutsideRecruitmentIntervalMs: '8000', OutsideRecruitmentMinimumAggression: '1.55',
+    OutsideRecruitmentBlendMs: '5000', ...ROW_KEEP },
+  more: { DraftRecoveryIntervalMs: '6000', OutsideRecruitmentStartDelayMs: '3000', OutsideRecruitmentIntervalMs: '3000', OutsideRecruitmentMinimumAggression: '1.20',
+    OutsideRecruitmentBlendMs: '4000', ...ROW_KEEP },
+  most: { DraftRecoveryIntervalMs: '4000', OutsideRecruitmentStartDelayMs: '1500', OutsideRecruitmentIntervalMs: '1500', OutsideRecruitmentMinimumAggression: '0.95',
+    OutsideRecruitmentBlendMs: '3000', ...ROW_KEEP },
+  // quickest guarded row recovery; it still cannot run more often than every three seconds
+  max: { DraftRecoveryIntervalMs: '3000', OutsideRecruitmentStartDelayMs: '1000', OutsideRecruitmentIntervalMs: '1000', OutsideRecruitmentMinimumAggression: '0.80',
+    OutsideRecruitmentBlendMs: '2500', ...ROW_KEEP },
+});
+function passingSettings(level) {
+  const n = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
+  return {
+    BaseAttemptChancePercent: String(30 + Math.round(n * 0.6)),
+    AggressionChanceScale: String(n * 2),
+    LateRaceEnabled: '1',
+    LateRaceLowAggressionChancePercent: String(60 + Math.round(n * 0.4)),
+    LateRaceHighAggressionChancePercent: '100',
+  };
+}
+// allRace: protected rows stay on for the whole race. Attacks can still override a hold safely
+// when RaceLab owns passing; the stable row identity remains and the car rejoins after the attempt.
+function ownershipPatch(ownership, laneLevel, rowFollowOn, allRace, passingAggression = PASSING_AGGRESSION_DEFAULT, finalLapAggression = false) {
+  const rl = (k) => ownership[k] === 'racelab', bit = on => on ? '1' : '0';
+  const rows = rl('grooves'), passing = rl('passing'), wake = rl('wake'), bump = rl('bumpDraft');
+  return {
+    Modules: { RacingLinesEnabled: bit(LINES_MODULE.some(rl)), RelationshipsEnabled: bit(rl('allies') || rl('rivals')) },
+    TrafficYield: { ActiveEnabled: bit(rl('trafficYield')) },
+    DynamicPassing: Object.assign({
+      ActiveEnabled: bit(rl('passing')), AbsoluteRowsEnabled: bit(rows), FormationRowsEnabled: bit(rows),
+      FormationRouteTargetsEnabled: bit(rows), RowHoldEnabled: bit(rows),
+      // The manual field split already populates all three rows. Do not send
+      // extra cars across the pack just to fill the outside row: committed
+      // RaceLab passing remains available and keeps its own swept-path guard.
+      OutsideRecruitmentEnabled: '0',
+    }, rows ? Object.assign({
+      // Keep all three physical rows populated. RaceLab scales these targets to
+      // the active field, so 14/15/14 also works with smaller AI grids.
+      FormationPopulationMode: 'Manual', FormationOutsideTargetCars: '14', FormationMiddleTargetCars: '15', FormationInsideTargetCars: '14',
+    }, LANE_LEVELS[laneLevel] || LANE_LEVELS[LANE_DEFAULT], {
+      // Make recovery a deliberate, spaced move even when the UI is set to Max.
+      // The row identity already holds the car; sub-second rechecks create
+      // overlapping requests when several cars see the same opening.
+      DraftRecoveryIntervalMs: String(Math.max(3000, Number((LANE_LEVELS[laneLevel] || LANE_LEVELS[LANE_DEFAULT]).DraftRecoveryIntervalMs) || 3000)),
+    }) : {},
+      // finish aggression is not written here: RaceLab clamps LateRaceFraction to 0.05 or more, so racelab/finish.js sets it live for the
+      // final laps only (the finalLapAggression argument is kept for callers)
+      passing ? Object.assign(passingSettings(passingAggression), {
+        FormationCalmAttackSuppression: '0',
+        // A pass is not considered to have changed lanes until it has made
+        // almost the full RaceLab line offset. If traffic blocks that move,
+        // close the attempt quickly so the protected-row target can take over.
+        LaneEstablishedDelta: '1.20', MinimumCommitMs: '1000', MaximumCommitMs: '3000',
+        PressureExtensionMs: '1000', MaximumPressureMs: '3000',
+      }) : {},
+      rows && allRace ? { FormationCalmFraction: '1' } : {}),
+    SuperspeedwayStrategy: { Enabled: bit(rl('packStrategy')) },
+    AIAwarenessObserver: { ActionRequestEnabled: bit(rl('awareness')) },
+    LeaderDefense: { ActiveEnabled: bit(rl('leaderDefense')) },
+    SuperspeedwayWake: {
+      TuningEnabled: bit(wake), ThreeRowBalanceEnabled: bit(wake), CornerDraftingDistanceGuardEnabled: bit(wake),
+      BumpDraftEnabled: bit(bump), BumpDraftSpacingOverrideEnabled: bit(bump), BumpDraftControlFloorEnabled: bit(bump),
+      BumpDraftInteractionControlEnabled: bit(bump), BumpDraftPhysicalContactEnabled: bit(bump), BumpDraftPhysicalVelocityAssistEnabled: bit(bump),
+    },
+    // These are read independently of AllyCooperation.Enabled. Always write both values so a prior profile cannot leave
+    // TeamLaneFollow active when the AIO row-follow option is off; stale lane-follow requests can race DynamicPassing.
+    AllyCooperation: {
+      Enabled: bit(rl('allies')),
+      TeamLaneFollowEnabled: bit(rowFollowOn && rows),
+      TeamCommitmentEnabled: bit(rowFollowOn && rows),
+    },
+    RivalrySystem: { Enabled: bit(rl('rivals')) },
+    PitService: { SeverePanelAssistEnabled: bit(rl('pitRepairs')), BodyRepairRateScaleEnabled: bit(rl('pitRepairs')), BodyOnlyStallRescueEnabled: bit(rl('pitRepairs')) },
+  };
+}
 // RaceLab's renderer for each game build (Game EXEs\Choosing a game EXE.txt): soft body checks rend_dxg.dll as a pair with the exe
 const RENDERER = 'rend_dxg.dll', RENDERER_BACKUP = 'rend_dxg.dll.steelfire-original';
 const RENDERERS = { 'NR2003_RaceLabV2.exe': '58635622e17a226ae82e4f741136c3839474d8295c01a0f44886f5cbeb754ee1', 'NR2003_MS.exe': '4b205eca6edee71731bf40ee023aa41621c58b92899b9ced6dcdaec0352c8729' };
@@ -27,8 +150,8 @@ const FIELDS = {
     ['Modules', 'SpinModEnabled', 'Tire failures (SpinMod)', 'bool', null, 'AI tire failures: the hotkey and random failures (Tire failures tab).'],
     ['Modules', 'DetachablePanelsEnabled', 'Detachable panels (RaceLab panels mode)', 'bool', null, 'The native detachable panels and wheels, for RaceLab panels mode.'],
     ['Modules', 'BodyDamageEnabled', 'Body damage', 'bool', null, 'RaceLab\'s body damage (panels or soft body, by the mode below).'],
-    ['Modules', 'RacingLinesEnabled', 'Dynamic racing lines and passing', 'bool', null, 'RaceLab\'s AI passing, drafting rows, traffic and superspeedway pack strategy. While it runs, All In One NR2003\'s Superspeedway Lines and AI Enhanced\'s tandem / MultiGroove stand aside.'],
-    ['Modules', 'RelationshipsEnabled', 'Allies and rivals', 'bool', null, 'RaceLab\'s rivalry and ally behaviour. While it runs, AIMOD\'s racing intensity and rivals stand aside (every driver gets his own aggression back).'],
+    ['Modules', 'RacingLinesEnabled', 'Protected drafting rows', 'bool', null, 'RaceLab\'s racing-lines module (protected rows, passing, defense, pack, wake, bump drafting, traffic yield). At each launch AIO sets it, and each of those parts, from the AI Ownership window, where every aspect has its own owner.'],
+    ['Modules', 'RelationshipsEnabled', 'Allies and rivals', 'bool', null, 'RaceLab keeps its ally and rival behavior. AIMOD\'s racing intensity and pit strategy remain active.'],
     ['CareerMode', 'Enabled', 'Career menu and race progression', 'bool', null, 'RaceLab\'s Career (inbox, garage, sponsors, money).'],
     ['RelationshipIndicators', 'Enabled', 'Ally / rival markers over the cars', 'bool', null, ''],
   ],
@@ -76,8 +199,8 @@ const FIELDS = {
     ['DynamicPassing', 'FormationOutsideTargetCars', 'Row targets: outside', 'num', [0, 43, 1], ''],
     ['DynamicPassing', 'FormationMiddleTargetCars', 'Row targets: middle', 'num', [0, 43, 1], ''],
     ['DynamicPassing', 'FormationInsideTargetCars', 'Row targets: inside', 'num', [0, 43, 1], ''],
-    ['DynamicPassing', 'FormationSettleLaps', 'Settling laps after the start', 'num', [0, 10, 1], ''],
-    ['DynamicPassing', 'RestartSettleLaps', 'Settling laps after a restart', 'num', [0, 10, 1], ''],
+    ['DynamicPassing', 'FormationSettleLaps', 'Settling laps after the start', 'num', [1, 10, 1], 'At least 1 (set at launch): rows are learned from where cars settle, so nobody is steered across the pack.'],
+    ['DynamicPassing', 'RestartSettleLaps', 'Settling laps after a restart', 'num', [1, 10, 1], 'At least 1 (set at launch): stale pre-caution rows are dropped and relearned after each restart.'],
     ['DynamicPassing', 'FormationCalmFraction', 'Opening protection to (race fraction)', 'num', [0, 1, 0.05], ''],
     ['AllyCooperation', 'Enabled', 'Team / manufacturer cooperation', 'bool', null, ''],
     ['AllyCooperation', 'TeamEnabled', 'Teammates work together', 'bool', null, ''],
@@ -155,6 +278,124 @@ class RaceLabService {
     for (const [k, v] of Object.entries({ enabled: false, dir: '' })) if (!(k in c.raceLab)) c.raceLab[k] = v;   // in place: callers hold on to it
     return c.raceLab;
   }
+  ownership() {
+    const c = this.cfg();
+    if (!c.ownership || typeof c.ownership !== 'object') c.ownership = {};
+    // the earlier window's four combined systems: split once into the separate aspects
+    if (!('intensity' in c.ownership) && ['racecraft', 'superspeedway', 'trafficYield', 'relationships'].some(k => k in c.ownership)) {
+      const old = c.ownership;
+      c.ownership = Object.assign({}, OWNERSHIP_DEFAULTS, migrateOwnership(old, !!c.enabled));
+      this.log('AI ownership split into separate aspects (from racecraft=' + old.racecraft + ', superspeedway=' + old.superspeedway + ', traffic yield=' + old.trafficYield + ', relationships=' + old.relationships + ')');
+      this.opts.saveConfig();
+    }
+    for (const [key, fallback] of Object.entries(OWNERSHIP_DEFAULTS)) {
+      if (!OWNERS[key].includes(c.ownership[key])) c.ownership[key] = fallback;
+    }
+    return Object.fromEntries(OWNERSHIP_FIELDS.map(key => [key, c.ownership[key]]));
+  }
+  setOwnership(patch) {
+    const c = this.cfg(), next = this.ownership();
+    for (const key of OWNERSHIP_FIELDS) if (patch && OWNERS[key].includes(patch[key])) next[key] = patch[key];
+    let message = 'Saved. RaceLab choices apply the next time AIO launches NR2003; AIMOD and AI Enhanced choices apply right away.';
+    // AIMOD's rivals run on its racing-intensity engine, so they need AIMOD intensity
+    if (patch && patch.rivals === 'aimod' && next.intensity !== 'aimod') {
+      next.intensity = 'aimod';
+      message = 'Saved. AIMOD rivals run on AIMOD racing intensity, so intensity is AIMOD\'s again.';
+    } else if (patch && patch.intensity && patch.intensity !== 'aimod' && next.rivals === 'aimod') {
+      next.rivals = 'native';
+      message = 'Saved. AIMOD rivals need AIMOD racing intensity, so rivals are now off (NR2003).';
+    }
+    c.ownership = next;
+    this.opts.saveConfig();
+    return { ok: true, ownership: next, message };
+  }
+  // row-change followers (follow.js): opt-in, the nearest `perSide` cars ahead and behind
+  rowFollow() {
+    const c = this.cfg(), r = c.rowFollow && typeof c.rowFollow === 'object' ? c.rowFollow : {};
+    const per = Number.isFinite(Number(r.perSide)) ? Math.max(1, Math.min(4, Math.round(Number(r.perSide)))) : 2;
+    // Neighbour following can turn one safe merge into several simultaneous
+    // merges toward the same opening. Keep it opt-in; each car may still make
+    // its own guarded pass or row-recovery move.
+    return { on: r.on === true, perSide: per };
+  }
+  setRowFollow(p) {
+    const next = this.rowFollow();
+    if (p && typeof p.on === 'boolean') next.on = p.on;
+    if (p && p.perSide != null && Number.isFinite(Number(p.perSide))) next.perSide = Math.max(1, Math.min(4, Math.round(Number(p.perSide))));
+    this.cfg().rowFollow = next;
+    this.opts.saveConfig();
+    return { ok: true, rowFollow: next, message: 'Saved. Applies in a few seconds while NR2003 runs with RaceLab.' };
+  }
+  // Protected rows for the whole race (off by default). The user's own FormationCalmFraction is kept in protectedPrev while this is on
+  // and written back at the first launch after it is switched off.
+  protectedAllRace() { return this.cfg().protectedAllRace === true; }
+  setProtectedAllRace(on) {
+    this.cfg().protectedAllRace = on === true;
+    this.opts.saveConfig();
+    return { ok: true, protectedAllRace: on === true, message: 'Saved. Applies the next time AIO launches NR2003 through RaceLab.' };
+  }
+  laneChanges() { const v = this.cfg().laneChanges; return LANE_LEVELS[v] ? v : LANE_DEFAULT; }
+  setLaneChanges(level) {
+    if (!LANE_LEVELS[level]) return { ok: false, laneChanges: this.laneChanges(), message: 'Unknown lane change level.' };
+    this.cfg().laneChanges = level;
+    this.opts.saveConfig();
+    return { ok: true, laneChanges: level, message: 'Saved. Lane changes apply the next time AIO launches NR2003.' };
+  }
+  passingAggression() {
+    const n = Number(this.cfg().passingAggression);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : PASSING_AGGRESSION_DEFAULT;
+  }
+  setPassingAggression(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return { ok: false, passingAggression: this.passingAggression(), message: 'Enter a passing aggression level from 0 to 100.' };
+    const level = Math.max(0, Math.min(100, Math.round(n)));
+    this.cfg().passingAggression = level;
+    this.opts.saveConfig();
+    return { ok: true, passingAggression: level, message: 'Saved. RaceLab passing aggression applies the next time AIO launches NR2003.' };
+  }
+  finalLapAggression() { return this.cfg().finalLapAggression === true; }
+  // quick rows (racelab/quickrows.js): protected rows taken `seconds` after the race's green flag instead of after the settle lap
+  quickRows() {
+    const r = this.cfg().quickRows && typeof this.cfg().quickRows === 'object' ? this.cfg().quickRows : {};
+    const s = Math.round(Number(r.seconds));
+    return { on: r.on === true, seconds: s >= 3 && s <= 60 ? s : 15 };
+  }
+  setQuickRows(p) {
+    const next = this.quickRows();
+    if (p && typeof p.on === 'boolean') next.on = p.on;
+    if (p && p.seconds != null && Number.isFinite(Number(p.seconds))) next.seconds = Math.max(3, Math.min(60, Math.round(Number(p.seconds))));
+    this.cfg().quickRows = next;
+    this.opts.saveConfig();
+    return { ok: true, quickRows: next, message: 'Saved. Applies right away while RaceLab runs.' };
+  }
+  // random row targets (racelab/rowtargets.js): RaceLab's protected-row targets re-split every minS..maxS s, each row within spread cars
+  rowTargets() {
+    const r = this.cfg().rowTargets && typeof this.cfg().rowTargets === 'object' ? this.cfg().rowTargets : {};
+    const num = (v, lo, hi, d) => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= lo && x <= hi ? x : d; };
+    const minS = num(r.minS, 20, 600, 60), maxS = Math.max(minS, num(r.maxS, 20, 900, 180));
+    return { on: r.on === true, minS, maxS, spread: num(r.spread, 1, 8, 3) };
+  }
+  setRowTargets(p) {
+    const next = this.rowTargets();
+    if (p && typeof p.on === 'boolean') next.on = p.on;
+    for (const [k, lo, hi] of [['minS', 20, 600], ['maxS', 20, 900], ['spread', 1, 8]]) if (p && p[k] != null && Number.isFinite(Number(p[k]))) next[k] = Math.max(lo, Math.min(hi, Math.round(Number(p[k]))));
+    if (next.maxS < next.minS) next.maxS = next.minS;
+    this.cfg().rowTargets = next;
+    this.opts.saveConfig();
+    return { ok: true, rowTargets: next, message: 'Saved. Applies right away while RaceLab runs.' };
+  }
+  // how many final laps (1-10) finish aggression covers (racelab/finish.js)
+  finalLapLaps() { const n = Math.round(Number(this.cfg().finalLapLaps)); return n >= 1 && n <= 10 ? n : 1; }
+  setFinalLapLaps(n) {
+    const v = Math.round(Number(n));
+    if (v >= 1 && v <= 10) { this.cfg().finalLapLaps = v; this.opts.saveConfig(); }
+    return { ok: true, finalLapLaps: this.finalLapLaps(), finalLapAggression: this.finalLapAggression(), message: 'Saved. Applies right away while RaceLab runs.' };
+  }
+  setFinalLapAggression(on) {
+    this.cfg().finalLapAggression = on === true;
+    this.opts.saveConfig();
+    return { ok: true, finalLapAggression: this.finalLapAggression(), finalLapLaps: this.finalLapLaps(), message: 'Saved. Applies right away while RaceLab runs.' };
+  }
   // the RaceLab folder: the one chosen, else the beta folder next to NR2003 (the folder holding SpinModLauncher.exe)
   dir() {
     const c = this.cfg();
@@ -229,6 +470,48 @@ class RaceLabService {
   }
 
   ini() { const d = this.dir(); try { return d ? iniRead(fs.readFileSync(path.join(d, INI), 'latin1')) : {}; } catch (e) { return {}; } }
+  applyOwnershipProfile() {
+    const d = this.dir();
+    if (!d) return { ok: false, text: 'RaceLab folder not found.' };
+    const file = path.join(d, INI);
+    const allRace = this.protectedAllRace() && this.ownership().grooves === 'racelab';
+    const ownership = this.ownership();
+    const patch = ownershipPatch(ownership, this.laneChanges(), this.rowFollow().on, allRace, this.passingAggression(), this.finalLapAggression());
+    try {
+      // a car only changes lanes when it is clear: RaceLab's settle laps (packaged 1) let native NR2003 organise the start and each restart,
+      // then relearn the rows from where cars settled. At 0 it keeps stale pre-caution rows and steers cars across the pack to them.
+      const dp = (iniRead(fs.existsSync(file) ? fs.readFileSync(file, 'latin1') : '').DynamicPassing) || {};
+      const atLeast1 = (v) => String(Math.max(1, parseInt(v, 10) || 0));
+      Object.assign(patch.DynamicPassing, { RestartSettleEnabled: '1', RestartSettleLaps: atLeast1(dp.RestartSettleLaps), FormationSettleLaps: atLeast1(dp.FormationSettleLaps) });
+      const rc = this.cfg(), finalLapByDir = (rc.finalLapAggressionPrevious && typeof rc.finalLapAggressionPrevious === 'object') ? rc.finalLapAggressionPrevious : {};
+      const dirKey = path.resolve(d).toLowerCase(), savedLateRace = finalLapByDir[dirKey];
+      // 1.0.25-1.0.34 wrote the finish window into SpinMod.ini at launch (and kept the user's values here): put them back once
+      if (savedLateRace) {
+        patch.DynamicPassing.LateRaceFraction = String(savedLateRace.fraction || '0.25');
+        if (savedLateRace.low != null) patch.DynamicPassing.LateRaceLowAggressionChancePercent = String(savedLateRace.low);
+        if (savedLateRace.high != null) patch.DynamicPassing.LateRaceHighAggressionChancePercent = String(savedLateRace.high);
+        delete finalLapByDir[dirKey];
+        rc.finalLapAggressionPrevious = finalLapByDir;
+        this.opts.saveConfig();
+      }
+      // whole-race protected rows: remember the user's fraction once, put it back once the setting is off
+      if (allRace && rc.protectedPrev == null) { rc.protectedPrev = dp.FormationCalmFraction || '0.75'; this.opts.saveConfig(); }
+      else if (!allRace && rc.protectedPrev != null) { patch.DynamicPassing.FormationCalmFraction = String(rc.protectedPrev); delete rc.protectedPrev; this.opts.saveConfig(); }
+      iniWriteFile(file, patch);
+      const saved = iniRead(fs.readFileSync(file, 'latin1'));
+      for (const [section, values] of Object.entries(patch)) {
+        for (const [key, value] of Object.entries(values)) {
+          if (!saved[section] || saved[section][key] !== value) throw new Error('Could not verify ' + section + '.' + key);
+        }
+      }
+      this.log('AI ownership profile applied: ' + OWNERSHIP_FIELDS.map(k => k + '=' + ownership[k]).join(', ') + (ownership.grooves === 'racelab' ? ', lane changes=' + this.laneChanges() : '') + (ownership.passing === 'racelab' ? ', passing aggression=' + this.passingAggression() + (this.finalLapAggression() ? ', finish aggression 100% for the final ' + this.finalLapLaps() + ' lap(s), set live' : '') + ', blocked lane change abandons after at most 3 s without 1.20 route-unit establishment' : ''));
+      return { ok: true, text: 'AI ownership profile applied.' };
+    } catch (e) {
+      const text = 'Could not apply the AI ownership profile to SpinMod.ini: ' + e.message;
+      this.log(text);
+      return { ok: false, text };
+    }
+  }
   // ── the renderer: RaceLab's soft body checks rend_dxg.dll as a pair with its game build (Game EXEs\Choosing a game EXE.txt).
   // Switching backs up the game's own rend_dxg.dll first (never overwritten once made) and Restore puts it back, both checked by SHA-256.
   _sha(f) { try { return require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch (e) { return ''; } }
@@ -327,11 +610,14 @@ class RaceLabService {
     if (!d) return false;
     try { return (this.now() - fs.statSync(path.join(d, LOG)).mtimeMs) / 1000 < ACTIVE_LOG_S && (!this.opts.gameRunning || this.opts.gameRunning()); } catch (e) { return false; }
   }
-  // which of All In One NR2003's AI writers RaceLab owns right now: 'lines' (racing lines, passing, drafting rows) or 'relationships' (allies / rivals)
+  // which of All In One NR2003's AI writers RaceLab owns right now: 'lines' (protected drafting rows) or 'relationships' (allies / rivals)
   owns(what) {
     if (!this.active()) return false;
-    const m = (this.ini().Modules || {});
-    if (what === 'lines') return m.RacingLinesEnabled !== '0';
+    const ini = this.ini(), m = ini.Modules || {};
+    // protected rows: the lines module can run with its rows off when only RaceLab's passing / defense / wake / traffic aspects are chosen
+    if (what === 'lines') return m.RacingLinesEnabled !== '0' && (ini.DynamicPassing || {}).RowHoldEnabled !== '0';
+    if (what === 'racecraft') return m.RacingLinesEnabled !== '0' &&
+      ((ini.DynamicPassing || {}).ActiveEnabled !== '0' || (ini.LeaderDefense || {}).ActiveEnabled !== '0');
     if (what === 'relationships') { const on = m.RelationshipsEnabled !== '0'; if (on) this._relSeenAt = this.now(); return on; }
     return false;
   }
@@ -385,7 +671,8 @@ class RaceLabService {
     for (const [tab, list] of Object.entries(FIELDS)) values[tab] = list.map(([sec, key, label, kind, extra, help]) => ({ sec, key, label, kind, extra, help, value: ((ini[sec] || {})[key]) }));
     const cv = ini.CupVisual || {}, comp = ini.Compatibility || {};
     return {
-      enabled: !!c.enabled, dir: d, found: !!d, active: this.active(), owns: { lines: this.owns('lines'), relationships: this.owns('relationships') },
+      enabled: !!c.enabled, dir: d, found: !!d, active: this.active(), ownership: this.ownership(), passingAggression: this.passingAggression(), finalLapAggression: this.finalLapAggression(), finalLapLaps: this.finalLapLaps(),
+      owns: { lines: this.owns('lines'), racecraft: this.owns('racecraft'), relationships: this.owns('relationships') },
       exe: this.opts.getConfig().nr2003_exe || '', gameExe: c.gameExe || '', gameExes: this.gameExes(), renderer: this.renderer(), fields: values, bodyModes: BODY_MODES, bodyMode: cv.Mode || 'RaceLab panels', preferredMode: cv.PreferredMode || '',
       tuning: this.tuning(), regions: PANEL_REGIONS, series: comp.ActiveSeries || '', check: this.lastCheck, busy: this.busy, careers: this.careers(),
       bundled: !!this.bundledZip(), unpacking: !!this.unpacking, unpackMsg: this.unpackMsg || '',
@@ -501,4 +788,4 @@ class RaceLabService {
   }
 }
 
-module.exports = { RaceLabService, iniRead, iniWrite, FIELDS, BODY_MODES, PANEL_REGIONS, RENDERERS, RENDERER_BACKUP };
+module.exports = { RaceLabService, iniRead, iniWrite, ownershipPatch, passingSettings, migrateOwnership, LANE_LEVELS, PASSING_AGGRESSION_DEFAULT, OWNERS, OWNERSHIP_DEFAULTS, FIELDS, BODY_MODES, PANEL_REGIONS, RENDERERS, RENDERER_BACKUP };

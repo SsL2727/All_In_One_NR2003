@@ -266,7 +266,8 @@ class DirectorService {
     const series = hasTickerSeries ? tickerSeries : R.art_series;
     const s = this.art.pick(f.order.map(c => c.num), series, hasTickerSeries);
     o.series = s ? s.id : '';
-    const put = (x) => { if (x) { x.art = ArtLibrary.art(s, x.num); if (x.art.nameOv && x.art.nameOv.last) { x.last = x.art.nameOv.last; if (x.name !== undefined) x.name = `${x.art.nameOv.first || ''} ${x.art.nameOv.last}`.trim(); } } };
+    const useNameImage = !!((this.opts.getConfig().driverImagesByName || {})[s && s.id]);
+    const put = (x) => { if (x) { const liveName = x.name || [x.first, x.last].filter(Boolean).join(' '); x.art = ArtLibrary.art(s, x.num, liveName, useNameImage); if (x.art.nameOv && x.art.nameOv.last) { x.last = x.art.nameOv.last; if (x.name !== undefined) x.name = `${x.art.nameOv.first || ''} ${x.art.nameOv.last}`.trim(); } } };
     put(o.tag); put(o.dash); put(o.gain);
     if (o.battle) { put(o.battle.a); put(o.battle.b); }
   }

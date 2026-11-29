@@ -8,6 +8,7 @@ const Rules = require('./rules');
 const Engine = require('./engine');
 const Imp = require('./import');
 const Entry = require('./entry');
+const Exh = require('./exhibitions');
 
 const KEEP_BACKUPS = 40;
 
@@ -176,7 +177,9 @@ class SeasonStore {
     if (!schedule) { delete s.schedule; this._save(s, 'schedule'); return { ok: true }; }
     const events = (schedule.events || []).map((e, i) => ({ n: i + 1, name: String(e.name || ('Race ' + (i + 1))), track: String(e.track || ''), trackName: String(e.trackName || ''),
       laps: Math.max(1, parseInt(e.laps, 10) || 1), stages: (e.stages || []).map(Number).filter(x => x > 0), day: Math.max(1, Math.min(31, parseInt(e.day, 10) || 1)), month: Math.max(1, Math.min(12, parseInt(e.month, 10) || 1)),
-      real: e.real || undefined, missing: !e.track, charters: Entry.parseNums(e.charters || []) }));
+      real: e.real || undefined, missing: !e.track, charters: Entry.parseNums(e.charters || []),
+      // an exhibition (season/exhibitions.js): its kind and who makes its field
+      kind: Exh.KINDS[e.kind] ? e.kind : undefined, rules: Exh.KINDS[e.kind] ? Exh.normalize(e.rules, e.kind) : undefined }));
     s.schedule = { events, series: schedule.series || (s.schedule && s.schedule.series) || '', autoArm: schedule.autoArm !== false, name: schedule.name || (s.schedule && s.schedule.name) || '' };
     this._save(s, 'schedule');
     return { ok: true, schedule: s.schedule };

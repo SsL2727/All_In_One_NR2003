@@ -10,6 +10,145 @@ window.addEventListener('error', (event) => {
     box.style.display = 'block';
   }
 });
+const themeBtn = document.getElementById('theme-toggle');
+let openEmbeddedSetting = null;
+if (themeBtn) {
+  const themeStore = { get: () => { try { return localStorage.getItem('aio-theme') || 'classic'; } catch (_) { return 'classic'; } }, set: v => { try { localStorage.setItem('aio-theme', v); } catch (_) {} } };
+  const paintTheme = v => { document.body.dataset.theme = v; themeBtn.textContent = v === 'modern' ? '◐ Modern' : '◑ Classic'; };
+  paintTheme(themeStore.get());
+  themeBtn.addEventListener('click', () => { const v = document.body.dataset.theme === 'modern' ? 'classic' : 'modern'; themeStore.set(v); paintTheme(v); });
+}
+{
+  const panes = {
+    setup: { title:'Before the race', help:'Set event stages, points, and AI ownership before launching.', intro:'Set up your stages, season points and AI ownership before the race.', cards:['stage-card','season-card','ai-ownership-card','track-settings-card'] },
+    driving: { title:'AI & race control', help:'Choose how the AI races, manages fuel, follows lanes and uses add-ons.', intro:'These controls affect driver behavior and strategy, regardless of which add-on provides them.', cards:['ai-card','superspeedway-card','ssl-card','aie-card','racelab-card','rubber-card','drawcall-card'] },
+    'race-day': { title:'During the race', help:'Control live race coverage, information panels and race presentation.', intro:'Open the live director, broadcast tools and race information displays.', cards:['rv-card','tv-director-card'] },
+    appearance: { title:'Graphics & appearance', help:'Change overlay layout, series graphics and visual effects.', intro:'Personalize what the broadcast looks like and how the game renders it.', cards:['layout-card','series-editor-card'] },
+  };
+  const source = document.querySelector('.feature-grid');
+  const cards = [...document.querySelectorAll('.feature-grid .feature-card')];
+  const paneNodes = {};
+  for (const [key,g] of Object.entries(panes)) {
+    const pane=document.createElement('section'); pane.className='home-pane'; pane.dataset.pane=key;
+    const heading=document.createElement('h2'); heading.className='modern-pane-title'; heading.textContent=g.title;
+    const intro=document.createElement('p'); intro.className='pane-intro'; intro.textContent=g.intro;
+    const grid=document.createElement('div'); grid.className='feature-grid';
+    const settings=document.createElement('div'); settings.className='modern-settings';
+    pane.append(heading,intro,grid,settings); source.appendChild(pane); paneNodes[key]=pane;
+    for(const id of g.cards){ const card=document.getElementById(id); if(card) grid.appendChild(card); }
+  }
+  for(const card of cards) if(!card.parentElement?.closest('.home-pane')) paneNodes.appearance.querySelector('.feature-grid').appendChild(card);
+  source.classList.add('task-organized');
+  const settingPages = {
+    stages: ['Stage plan & cautions','stagerace.html'], season: ['Season points & standings','season.html'],
+    aimod: ['AI pit strategy, fuel & crew chief','aimod.html'], ownership: ['AI behavior ownership','ai-ownership.html'], trackSettings: ['Settings for each track','track-settings.html'],
+    superspeedway: ['Drafting lanes & superspeedway behavior','superspeedway.html'], aiEnhanced: ['AI Enhanced settings & presets','aie.html'],
+    aiTweaks: ['AI behavior adjustments','ai.html'], raceLab: ['Traffic, protected lines & relationships','racelab.html'],
+    raceVision: ['RaceVision broadcast controls','director.html'], tvDirector: ['Driver info & race stats','driver-info.html'],
+    layout: ['Overlay layout & placement','layout.html'], series: ['Series graphics & assets','series-editor.html'],
+    rubber: ['Dynamic tire rubber effect','rubber.html'], drawCalls: ['Game graphics performance','drawcall.html'],
+  };
+  const placement = {
+    setup:['stages','season','aimod','ownership','trackSettings','aiEnhanced'], driving:['superspeedway','aiTweaks','raceLab'],
+    'race-day':['raceVision','tvDirector'], appearance:['layout','series','rubber','drawCalls'],
+  };
+  for(const [paneKey,keys] of Object.entries(placement)) for(const key of keys){
+    const [label,file]=settingPages[key], details=document.createElement('details'); details.className='modern-setting'; details.dataset.setting=key;
+    const summary=document.createElement('summary'); summary.textContent=label;
+    const frame=document.createElement('iframe'); frame.title=label; frame.loading='lazy'; frame.dataset.src=file; frame.setAttribute('allow','clipboard-read; clipboard-write');
+    details.append(summary,frame); paneNodes[paneKey].querySelector('.modern-settings').appendChild(details);
+    details.addEventListener('toggle',()=>{
+      if(!details.open || frame.src) return;
+      frame.src=frame.dataset.src;
+      frame.addEventListener('load',()=>{
+        try{
+          const doc=frame.contentDocument, style=doc.createElement('style');
+          style.textContent='html,body{height:auto!important;min-height:0!important;overflow:visible!important;background:transparent!important}body{margin:0!important}body>header{display:none!important}#app,#main{height:auto!important;min-height:0!important}main,.page,section{height:auto!important;max-height:none!important;overflow:visible!important}.page{max-width:none!important}#close,#close-btn,#exit-btn,#cancel-btn{display:none!important}'
+            // the page header is hidden here, so a tab bar that sticks below it (top: 49px) would sit on top of the first setting
+            +'.tabs,nav.tabs{position:static!important;top:auto!important}';
+          doc.head.appendChild(style);
+          if(key==='aiTweaks'){
+            const openAimod=doc.getElementById('am-open');
+            openAimod?.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();openEmbeddedSetting('aimod');},true);
+          }
+          // size the frame to the page's content: the body, not the root (the root is never shorter than the frame), re-measured when the
+          // content changes size or a tab / section is switched
+          const resize=()=>{try{frame.style.height=Math.max(520,Math.min(8000,Math.ceil(doc.body.scrollHeight)+24))+'px'}catch(_){}};
+          let resizeTimer=0; const scheduleResize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resize,120);};
+          new ResizeObserver(scheduleResize).observe(doc.body);
+          new MutationObserver(scheduleResize).observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','open','style']});
+          resize(); setTimeout(resize,250); setTimeout(resize,900);
+        }catch(err){console.warn('[settings] embedded page sizing:',err);frame.style.height='780px';}
+      },{once:true});
+    });
+  }
+  openEmbeddedSetting = key => {
+    const detail=document.querySelector(`.modern-setting[data-setting="${key}"]`);
+    if(!detail)return false;
+    const pane=detail.closest('.home-pane'); selectHome(pane.dataset.pane); detail.open=true;
+    setTimeout(()=>detail.scrollIntoView({behavior:'smooth',block:'start'}),80); return true;
+  };
+  const selectHome = key => {
+    if(!panes[key]) key='setup';
+    document.querySelectorAll('.home-workflow').forEach(b=>b.classList.toggle('on',b.dataset.home===key));
+    Object.entries(paneNodes).forEach(([k,p])=>p.hidden=k!==key);
+    const title=document.getElementById('home-section-title'), help=document.getElementById('home-section-help');
+    if(title) title.textContent=key==='setup'&&document.body.dataset.theme==='modern'?'Before launch':panes[key].title;
+    if(help) help.textContent=key==='setup'&&document.body.dataset.theme==='modern'?'Configure the race format, scoring and AI systems before launching NR2003.':panes[key].help;
+    try{localStorage.setItem('aio-home-section',key)}catch(_){}
+  };
+  document.querySelectorAll('.home-workflow').forEach(b=>b.addEventListener('click',()=>selectHome(b.dataset.home)));
+  let selected='setup'; try{selected=localStorage.getItem('aio-home-section')||selected}catch(_){}
+  selected=({ai:'driving',broadcast:'race-day',customize:'appearance'})[selected]||selected;   // the names saved by 1.0.21
+  if(!panes[selected]) selected='setup';
+  const paintModeLabels=()=>{
+    const setupButton=document.querySelector('.home-workflow[data-home="setup"]');
+    if(setupButton)setupButton.textContent=document.body.dataset.theme==='modern'?'Before launch':'Before the race';
+    if(selected==='setup'){
+      if(titleRef)titleRef.textContent=document.body.dataset.theme==='modern'?'Before launch':'Before the race';
+      const intro=paneNodes.setup.querySelector('.pane-intro');
+      if(intro)intro.textContent=document.body.dataset.theme==='modern'?'First choose your NR2003 install, player and series above. Then configure the race format, scoring and AI systems here before you launch.':panes.setup.intro;
+    }
+  };
+  const titleRef=document.getElementById('home-section-title');
+  themeBtn?.addEventListener('click',()=>setTimeout(paintModeLabels,0));
+  paintModeLabels();
+  selectHome(selected);
+
+  // Search is organized around the user's task and setting language, then opens
+  // the existing page that owns the control. It is intentionally not a mod list.
+  const entries = [
+    ['Stage plan, cautions and stage endings','stage-card','stages','stages stage racing stage length stage caution stage end caution laps yellow flag'],
+    ['Season points, standings and scoring rules','season-card','season','season championship points standings scoring formula race results stage points chase'],
+    ['AI control priority and behavior ownership','ai-ownership-card','ownership','priority ownership control ai enhanced aimod racelab protected lines field'],
+    ['Settings saved for each track','track-settings-card','trackSettings','track settings per track profile daytona talladega folder save load preset'],
+    ['Fuel mileage, pit windows and crew chief strategy','ai-card','aimod','fuel mileage fuel pit strategy pit window crew chief tire chassis repairs strategy'],
+    ['Superspeedway lanes and drafting behavior','superspeedway-card','superspeedway','superspeedway daytona talladega atlanta track_type draft lanes lane speed pull out pack racing'],
+    ['AI Enhanced startup and tool settings','aie-card','aiEnhanced','ai enhanced startup launch'],
+    ['AI Enhanced lane presets','aie-card','aiEnhanced','ai enhanced presets awareness lane preset'],
+    ['Protected lines, rivals and traffic behavior','racelab-card','raceLab','racelab protected lines rivals allies aggression driver behavior traffic yield'],
+    ['Broadcast camera director and RaceVision controls','rv-card','raceVision','racevision broadcast camera director replay tv focus'],
+    ['Driver info, race stats and live standings panels','tv-director-card','tvDirector','driver info race stats standings ticker overlay as they run banner'],
+    ['Overlay position, size, opacity and profiles','layout-card','layout','overlay layout position size scale opacity profile'],
+    ['Car numbers, series colors, logos and driver images','series-editor-card','series','series graphics number colors logo headshots driver images'],
+    ['Tire rubber visual effect','rubber-card','rubber','rubber tire paint visual reshade'],
+    ['Game graphics draw-call patch','drawcall-card','drawCalls','graphics draw call renderer crash high poly'],
+  ];
+  const search=document.getElementById('settings-search'), results=document.getElementById('settings-results');
+  const closeResults=()=>results.classList.remove('open');
+  const renderResults=()=>{
+    const q=(search.value||'').trim().toLowerCase(); results.replaceChildren();
+    if(!q){closeResults();return;}
+    const words=q.split(/\s+/).filter(Boolean);
+    const matches=entries.map(([label,id,setting,terms])=>({label,id,setting,score:words.reduce((n,w)=>n+((label+' '+terms).toLowerCase().includes(w)?1:0),0)})).filter(x=>x.score===words.length).slice(0,8);
+    if(!matches.length){const empty=document.createElement('div');empty.className='settings-result';empty.textContent='No matching settings. Try a broader term.';results.appendChild(empty);}
+    for(const m of matches){const b=document.createElement('button');b.className='settings-result';b.type='button';b.innerHTML=`<strong>${m.label}</strong><small>Open settings</small>`;b.addEventListener('click',()=>{if(document.body.dataset.theme==='modern')openEmbeddedSetting?.(m.setting);else{const card=document.getElementById(m.id), pane=card?.closest('.home-pane');if(pane){selectHome(pane.dataset.pane);card.click();}}closeResults();search.value='';});results.appendChild(b);}
+    results.classList.add('open');
+  };
+  search?.addEventListener('input',renderResults); search?.addEventListener('focus',renderResults);
+  document.addEventListener('click',e=>{if(!e.target.closest('.settings-search'))closeResults();});
+  search?.addEventListener('keydown',e=>{if(e.key==='Escape')closeResults();if(e.key==='Enter'){const first=results.querySelector('button.settings-result');first?.click();}});
+}
 window.addEventListener('unhandledrejection', (event) => {
   const message = event?.reason?.stack || event?.reason?.message || String(event?.reason || 'Unknown rejection');
   console.error('[renderer] unhandled rejection:', message);
@@ -116,10 +255,10 @@ if (stageCard) {
   stageCard.addEventListener('click', () => window.shl.openStageRaceWindow());
 }
 
-// AIMOD & AI tweaks card — opens the AI window; status polled from the main process
+// AIMOD settings card opens the AIMOD settings page directly in both Classic and Modern themes.
 const aiCard = document.getElementById('ai-card');
 if (aiCard) {
-  aiCard.addEventListener('click', () => window.shl.openAiWindow());
+  aiCard.addEventListener('click', () => window.shl.openAimodWindow());
   const aiBadge = document.getElementById('ai-badge');
   const aiDesc  = document.getElementById('ai-desc');
   const paintAi = (s, am) => {
@@ -138,6 +277,45 @@ if (aiCard) {
   pollAi(); setInterval(pollAi, 2000);
 }
 
+const trackSettingsCard = document.getElementById('track-settings-card');
+if (trackSettingsCard && window.shl.openTrackSettingsWindow) {
+  trackSettingsCard.addEventListener('click', () => window.shl.openTrackSettingsWindow());
+  const tsBadge = document.getElementById('track-settings-badge'), tsDesc = document.getElementById('track-settings-desc');
+  const pollTs = async () => {
+    try {
+      const s = await window.shl.trackSettings.state();
+      if (tsBadge) { tsBadge.textContent = s.active ? 'TRACK SET' : 'GENERAL'; tsBadge.className = 'feat-badge ' + (s.active ? 'stage-on' : 'layout-on'); }
+      if (tsDesc) tsDesc.textContent = s.active ? 'Using the settings saved for ' + (s.activeName || s.active) : (s.tracks.length ? s.tracks.length + ' track' + (s.tracks.length > 1 ? 's have' : ' has') + ' saved settings' : 'Save your settings for one track folder; they load by themselves at that track');
+    } catch (e) { /* next poll */ }
+  };
+  pollTs(); setInterval(pollTs, 3000);
+}
+
+const aiOwnershipCard = document.getElementById('ai-ownership-card');
+if (aiOwnershipCard && window.shl.openAiOwnershipWindow) {
+  aiOwnershipCard.addEventListener('click', () => window.shl.openAiOwnershipWindow());
+}
+
+// SuperSpeedWay Adjustments card
+const ssCard = document.getElementById('superspeedway-card');
+if (ssCard && window.shl.openSuperspeedwayWindow && window.shl.draftLines) {
+  ssCard.addEventListener('click', () => window.shl.openSuperspeedwayWindow());
+  const ssBadge = document.getElementById('superspeedway-badge'), ssDesc = document.getElementById('superspeedway-desc');
+  const paintSs = (d) => {
+    const s = d && d.settings; if (!s) return;
+    const L = s.lanes || {}, rnd = !!(L.random && L.random.on);
+    const lanesOn = !!(L.enabled && ['bottom', 'middle', 'top'].some(k => L[k] && L[k].on && (L[k].pct > 0 || rnd)));
+    const parts = [s.enabled ? 'draft lines' : '', s.pullOutOn ? 'pull-out boost' : '', s.pass && s.pass.on ? 'passing boost' : '',
+      lanesOn ? (rnd ? 'random lane boost' : 'lane boost') : ''].filter(Boolean);
+    const on = parts.length > 0;
+    ssBadge.textContent = d.active ? 'ACTIVE' : on ? 'ON' : 'OFF';
+    ssBadge.className = 'feat-badge ' + (on ? 'stage-on' : 'stage-off');
+    ssDesc.textContent = !on ? 'Superspeedways (track_type 4): draft lines, pull-out, passing and lane speed boosts' : d.active ? 'Active at ' + d.track + ': ' + parts.join(', ') : 'On at superspeedways (track_type 4): ' + parts.join(', ');
+    ssCard.classList.toggle('active', on);
+  };
+  const pollSs = () => window.shl.draftLines.state().then(paintSs).catch(() => {});
+  pollSs(); setInterval(pollSs, 4000);
+}
 // AI Enhanced card
 const rlCard = document.getElementById('racelab-card');
 if (rlCard && window.shl.racelab) {
@@ -168,6 +346,22 @@ if (rbCard && window.shl.rubber) {
   };
   const pollRb = () => window.shl.rubber.state().then(paintRb).catch(() => {});
   pollRb(); setInterval(pollRb, 6000);
+}
+// Draw Call Increase card
+const dcCard = document.getElementById('drawcall-card');
+if (dcCard && window.shl.drawCall) {
+  dcCard.addEventListener('click', () => window.shl.drawCall.openWindow());
+  const dcBadge = document.getElementById('drawcall-badge'), dcDesc = document.getElementById('drawcall-desc');
+  const paintDc = (s) => {
+    const on = !!(s && s.ok && s.status === 'on');
+    dcBadge.textContent = !s || !s.ok ? 'NOT SET UP' : s.status === 'on' ? 'ON' : s.status === 'off' ? 'OFF' : 'N/A';
+    dcBadge.className = 'feat-badge ' + (on ? 'stage-on' : 'stage-off');
+    dcDesc.textContent = !s || !s.ok || s.status === 'off' ? 'Bigger renderer draw buffers: no crash on high-poly wrecks and car bodies'
+      : s.status === 'on' ? (s.opengl ? 'On, but the game is set to OpenGL, which does not use it' : 'On: 32,768-vertex draw buffers') : 'This rend_dxg.dll does not fit the patch';
+    dcCard.classList.toggle('active', on);
+  };
+  const pollDc = () => window.shl.drawCall.state().then(paintDc).catch(() => {});
+  pollDc(); setInterval(pollDc, 8000);
 }
 const aieCard = document.getElementById('aie-card');
 if (aieCard && window.shl.aie) {
@@ -207,14 +401,14 @@ if (sslCard && window.shl.ssline) {
   pollSsl(); setInterval(pollSsl, 2000);
 }
 
-// RaceVision card — opens the RaceVision window (All In One NR2003 starts it, shows its remote page and adds extra options)
+// RaceVision is the built-in TV director; the standalone RaceVision.exe is optional.
 const rvCard = document.getElementById('rv-card');
-if (rvCard && window.shl.tv) {
+if (rvCard) {
   rvCard.addEventListener('click', () => window.shl.tv.openWindow());
   const rvBadge = document.getElementById('rv-badge');
   const rvDesc  = document.getElementById('rv-desc');
   const paintTv = (s) => {
-    let label = 'OFF', cls = 'feat-badge stage-off', text = 'TV director: cameras, broadcast graphics, phone remote';
+    let label = 'OFF', cls = 'feat-badge stage-off', text = 'Built-in TV director: cameras, broadcast graphics, phone remote';
     if (s && s.enabled) {
       label = s.note ? 'PAUSED' : (s.attached ? (s.dryRun ? 'TEST' : 'LIVE') : 'WAITING'); cls = 'feat-badge stage-on';
       const c = s.director && s.director.cur;
@@ -225,21 +419,6 @@ if (rvCard && window.shl.tv) {
   };
   const pollTv = () => window.shl.tv.getState().then(paintTv).catch(() => {});
   pollTv(); setInterval(pollTv, 2500);
-} else if (rvCard && window.shl.racevision) {
-  rvCard.addEventListener('click', () => window.shl.racevision.openWindow());
-  const rvBadge = document.getElementById('rv-badge');
-  const rvDesc  = document.getElementById('rv-desc');
-  const paintRv = (s) => {
-    let label = 'OFF', cls = 'feat-badge stage-off', text = 'TV director: cameras, broadcast graphics, phone remote';
-    if (s && !s.installed) { label = 'NOT FOUND'; text = 'Point All In One NR2003 at RaceVision.exe'; }
-    else if (s && s.reachable) { label = s.live && s.live.attached ? 'LIVE' : 'READY'; cls = 'feat-badge stage-on'; text = s.live && s.live.on ? ('On TV: #' + s.live.on.num + ' ' + s.live.on.name) : 'RaceVision is running'; }
-    else if (s && s.running) { label = 'RUNNING'; cls = 'feat-badge stage-on'; text = 'RaceVision is running'; }
-    if (s && s.fix && s.fix.state === 'applied' && s.running) text += ' \u00b7 MPH fixed';
-    rvBadge.textContent = label; rvBadge.className = cls; rvDesc.textContent = text;
-    rvCard.classList.toggle('active', !!(s && s.running));
-  };
-  const pollRv = () => window.shl.racevision.getState().then(paintRv).catch(() => {});
-  pollRv(); setInterval(pollRv, 2500);
 }
 
 const companionsCard = document.getElementById('companions-card');

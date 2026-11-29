@@ -27,6 +27,7 @@ class StageFeed {
       log: m => this.log(m),
     });
     this.fields = null;
+    this.raceFrame = null;
     this.key = '';
     this.clients = new Set();
     this.server = null;
@@ -100,6 +101,11 @@ class StageFeed {
   // ── frames ──────────────────────────────────────────────────────────────────
   onFrame(d) {
     try {
+      this.raceFrame = {
+        at: Date.now(), atTrack: !!(d && d.atTrack),
+        session: String(d && d.session || ''), sessionFlag: String(d && d.sessionFlag || ''),
+        lapsComplete: Number(d && d.lapsComplete) || 0, lapsTotal: Number(d && d.lapsTotal) || 0,
+      };
       const f = this.engine.update(d);
       this.fields = f;
       const key = JSON.stringify(f);
@@ -112,6 +118,11 @@ class StageFeed {
 
   // a bridge frame with the corrected stage fields merged over it (the season tracker's input)
   mapFrame(d) { return this.fields && d ? Object.assign({}, d, this.fields) : d; }
+
+  // RaceLab line control consumes these two feeds together: the bridge's current race lap and the corrected stage plan.
+  getRacecraftFrame() {
+    return this.raceFrame ? Object.assign({}, this.raceFrame, { stage: this.fields && Object.assign({}, this.fields) }) : null;
+  }
 
   getState() {
     return {

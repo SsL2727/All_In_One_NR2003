@@ -46,7 +46,7 @@ const DEFAULTS = {
   // RaceControl 2.0: the overlay feed (overlay_feed.json for a standalone RaceVision 2.0) and who draws the timing box / broadcast panel /
   // cone board: auto = a layout picked for that panel in the built-in RaceVision draws it, else Race Control's own; RaceVision; RaceControl
   OverlayFeed: true, OverlaysDrawnBy: 'auto',
-  WaveAround: true, OneStopPerCaution: true, NoMechanicalCautions: false, MinSpeed: true, MinSpeedPercent: 115, MinSpeedLaps: 3, MinSpeedPark: true, FreePass: true,
+  WaveAround: true, OneStopPerCaution: true, NoMechanicalCautions: false, MinSpeed: true, MinSpeedPercent: 115, MinSpeedLaps: 3, MinSpeedPark: true, MinSpeedDamagedOnly: true, FreePass: true,
   DoubleFile: true, Cone: true, Untangle: true, GhostWhilePacing: false,
   PreferredLane: 1, GiveUpRows: 2, FrontRows: 3, ConePoint: 0,
   // random choose cone: each caution rolls the lane / rows given up / front rows / cone point (m, 0 = the pace car) within these limits
@@ -483,7 +483,7 @@ class RaceControlService {
     e.StartPaceLaps = Math.max(1, Math.min(10, Number(c.StartPaceLaps) | 0 || 1)); e.StartPaceAddLaps = c.StartPaceAddLaps !== false;
     e.LeadLapHighPull = Number.isFinite(Number(c.LeadLapHighPull)) ? Math.max(0, Math.min(3, Number(c.LeadLapHighPull))) : 1.0;
     e.NoMechanicalCautions = !!c.NoMechanicalCautions;
-    e.MinSpeedOn = c.MinSpeed !== false; e.MinSpeedPercent = Math.max(100, Math.min(200, Number(c.MinSpeedPercent) || 115)); e.MinSpeedLaps = Math.max(1, Math.min(10, c.MinSpeedLaps | 0 || 3)); e.MinSpeedPark = c.MinSpeedPark !== false;
+    e.MinSpeedOn = c.MinSpeed !== false; e.MinSpeedPercent = Math.max(100, Math.min(200, Number(c.MinSpeedPercent) || 115)); e.MinSpeedLaps = Math.max(1, Math.min(10, c.MinSpeedLaps | 0 || 3)); e.MinSpeedPark = c.MinSpeedPark !== false; e.MinSpeedDamagedOnly = c.MinSpeedDamagedOnly !== false;
     e.WaveAroundOn = !!c.WaveAround; e.LappedToBack = !!c.WaveAround; e.FreePassOn = !!c.FreePass;
     e.DoubleFile = !!c.DoubleFile; e.Cone = !!c.Cone; e.Untangle = !!c.Untangle;
     e.StageEarlyLaps = Math.max(0, c.StageEarlyLaps | 0);

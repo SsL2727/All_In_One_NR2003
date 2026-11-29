@@ -26,7 +26,7 @@ class RaceEngine {
 
     // options (RaceControl's checkboxes / ini keys)
     this.NoMechanicalCautions = false; this.mech = null; this.mechOwnAt = null;
-    this.MinSpeedOn = false; this.MinSpeedPercent = 115; this.MinSpeedLaps = 3; this.MinSpeedPark = true; this.msCars = null;
+    this.MinSpeedOn = false; this.MinSpeedPercent = 115; this.MinSpeedLaps = 3; this.MinSpeedPark = true; this.MinSpeedDamagedOnly = true; this.msCars = null;
     this.OpenPitsToAll = true; this.GateThroughOneToGo = false; this.OneStopPerCaution = false; this.WaveAroundOn = true; this.ClearClosedPitPenalty = true; this.RestorePaceLap = true;
     this.ForgivePenalties = true; this.FreePassOn = true; this.HoldOneToGoForPits = true;
     this.LappedToBack = true; this.EarlyLineup = true; this.DoubleFile = true; this.Cone = true;

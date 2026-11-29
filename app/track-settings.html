@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Track Settings — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page { max-width: 1000px; padding-bottom: 32px; }
+    .now { font-size: 15px; }
+    .now b { color: var(--accent); }
+    table.tracks { width: 100%; border-collapse: collapse; }
+    table.tracks th, table.tracks td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border, #2a3442); font-size: 13px; vertical-align: middle; }
+    table.tracks th { color: var(--dim); font-weight: 600; font-size: 12px; }
+    table.tracks tr.on td { background: rgba(80, 160, 255, .08); }
+    table.tracks td.acts { text-align: right; white-space: nowrap; }
+    .folder { font-family: Consolas, monospace; }
+    ul.sections { margin: 4px 0 0 18px; padding: 0; }
+    ul.sections li { margin: 3px 0; font-size: 13px; }
+    ul.sections li .muted { font-size: 12px; }
+    #name { width: 240px; font-family: Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>🏁 Track Settings</h1><span class="grow"></span>
+    <span class="chip plain" id="status">Loading…</span>
+  </header>
+  <main class="page">
+    <section class="card hero"><div class="body stack">
+      <div class="big">Settings for each track</div>
+      <div class="muted">Save your settings for one track and they load by themselves whenever NR2003 loads that track. A set belongs to the track's <b>folder</b> (the name in NR2003's tracks folder, such as <span class="folder">daytona_bbmc_2020</span>), so two versions of Daytona keep their own settings. At a track without a set, your general settings are used. When you leave a track that has a set, or close NR2003, your general settings come back.</div>
+      <div class="now" id="now">—</div>
+      <div class="row">
+        <button class="btn primary" id="save-now" disabled>Save current settings for this track</button>
+        <button class="btn" id="general" disabled>Back to general settings</button>
+      </div>
+      <div class="callout info hide" id="msg"></div>
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <h2 style="margin:0">Options</h2>
+      <label class="check"><input type="checkbox" id="auto"> Load a track's settings by themselves when NR2003 loads that track</label>
+      <label class="check"><input type="checkbox" id="keep"> Changes made at a track go into that track's settings (off: they are dropped when you leave the track)</label>
+      <div class="row"><span class="muted small">A track folder that isn't loaded:</span><input type="text" id="name" placeholder="e.g. daytona_bbmc_2020" maxlength="64"><button class="btn sm" id="save-named">Save current settings for it</button></div>
+      <div class="muted small">To start a folder from another track's settings, type its name here, then press Copy to it next to the saved track.</div>
+    </div></section>
+
+    <section class="card"><div class="body">
+      <h2 style="margin:0 0 8px">Saved tracks</h2>
+      <div class="row" style="margin-bottom:8px"><button class="btn sm" id="import">Import a shared track's settings</button><span class="muted small">Export saves a track's settings to a file others can import. A file is saved under the track folder named in it (or the one typed in the box under Options), and is loaded at once if that track's settings are in use.</span></div>
+      <div id="list" class="muted">None yet.</div>
+    </div></section>
+
+    <section class="card"><div class="body">
+      <h2 style="margin:0 0 4px">What a track's set holds</h2>
+      <div class="muted small">On/off switches for whole add-ons, folders, ports, hotkeys and overlay positions are not part of a set; they stay the same at every track.</div>
+      <ul class="sections" id="sections"></ul>
+    </div></section>
+  </main>
+<script>
+const $ = (id) => document.getElementById(id), TS = window.shl.trackSettings;
+let S = null, busy = false;
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const when = (iso) => { try { return iso ? new Date(iso).toLocaleString() : ''; } catch (e) { return ''; } };
+function say(t, kind) { const m = $('msg'); m.textContent = t || ''; m.className = 'callout ' + (kind || 'info') + (t ? '' : ' hide'); }
+function paint() {
+  if (!S) return;
+  const has = S.trackKey && S.tracks.some((t) => t.key === S.trackKey);
+  $('now').innerHTML = !S.track ? 'No track loaded in NR2003.'
+    : 'NR2003 has <b class="folder">' + esc(S.track) + '</b> loaded. ' + (S.active ? 'Its saved settings are in use.' : has ? 'It has saved settings (they load when automatic loading is on).' : 'No settings saved for it: your general settings are in use.');
+  $('status').textContent = S.active ? 'Using ' + (S.activeName || S.active) : 'General settings';
+  $('status').className = 'chip ' + (S.active ? 'ok' : 'plain');
+  $('save-now').disabled = busy || !S.track;
+  $('save-now').textContent = has ? 'Update the settings saved for this track' : 'Save current settings for this track';
+  $('general').disabled = busy || !S.active;
+  $('auto').checked = !!S.auto; $('keep').checked = !!S.keepChanges;
+  $('auto').disabled = $('keep').disabled = busy;
+  $('list').innerHTML = !S.tracks.length ? 'None yet. Load a track in NR2003, set things up the way you want them there, then press Save.'
+    : '<table class="tracks"><thead><tr><th>Track folder</th><th>Saved</th><th></th></tr></thead><tbody>' + S.tracks.map((t) =>
+      `<tr class="${t.key === S.active ? 'on' : ''}"><td class="folder">${esc(t.name)}${t.key === S.active ? ' <span class="chip ok">in use</span>' : ''}</td><td class="muted">${esc(when(t.savedAt))}</td>` +
+      `<td class="acts"><button class="btn sm" data-load="${esc(t.key)}" ${busy || t.key === S.active ? 'disabled' : ''}>Load now</button> <button class="btn sm" data-copy="${esc(t.key)}" ${busy ? 'disabled' : ''} title="Copy these settings to the folder typed in the box under Options">Copy to it</button> <button class="btn sm danger" data-del="${esc(t.key)}" ${busy ? 'disabled' : ''}>Delete</button> <button class="btn sm" data-export="${esc(t.key)}" ${busy ? 'disabled' : ''} title="Save these settings to a file you can share">Export</button></td></tr>`).join('') + '</tbody></table>';
+  $('sections').innerHTML = S.sections.map((s) => `<li>${esc(s.label)}${s.note ? '<div class="muted">' + esc(s.note) + '</div>' : ''}</li>`).join('');
+  for (const b of document.querySelectorAll('[data-load]')) b.onclick = () => act(() => TS.load(b.dataset.load));
+  for (const b of document.querySelectorAll('[data-copy]')) b.onclick = () => {
+    const to = $('name').value.trim();
+    if (!to) { say('Type the folder name to copy to in the box under Options first.', 'warn'); $('name').focus(); return; }
+    const has = S.tracks.find((x) => x.key === to.toLowerCase());
+    if (has && !confirm('Replace the settings saved for ' + has.name + '?')) return;
+    act(() => TS.copy(b.dataset.copy, to));
+  };
+  for (const b of document.querySelectorAll('[data-export]')) b.onclick = () => act(() => TS.exportSet(b.dataset.export));
+  for (const b of document.querySelectorAll('[data-del]')) b.onclick = () => {
+    const t = S.tracks.find((x) => x.key === b.dataset.del);
+    if (confirm('Delete the settings saved for ' + (t ? t.name : b.dataset.del) + '? This cannot be undone.')) act(() => TS.remove(b.dataset.del));
+  };
+}
+async function act(fn) {
+  if (busy) return;
+  busy = true; paint();
+  try { const r = await fn(); if (r && r.state) S = r.state; else if (r && r.sections) S = r; if (r && r.message) say(r.message, r.ok === false ? 'warn' : 'info'); }
+  catch (e) { say('Could not do that: ' + (e.message || e), 'warn'); }
+  finally { busy = false; try { S = await TS.state(); } catch (e) { /* keep */ } paint(); }
+}
+$('save-now').onclick = () => act(() => TS.save(''));
+$('import').onclick = () => act(() => TS.importSet($('name').value.trim()));
+$('general').onclick = () => act(() => TS.load(''));
+$('save-named').onclick = () => { const n = $('name').value.trim(); if (!n) { say('Type the track\'s folder name first.', 'warn'); return; } act(() => TS.save(n)); };
+$('auto').onchange = () => { const v = $('auto').checked; act(() => TS.set({ auto: v })); };
+$('keep').onchange = () => { const v = $('keep').checked; act(() => TS.set({ keepChanges: v })); };
+async function poll() { if (busy) return; try { S = await TS.state(); paint(); } catch (e) { $('status').textContent = 'Could not load: ' + (e.message || e); } }
+poll(); setInterval(poll, 2000);
+</script>
+<script src="ui.js"></script></body>
+</html>
