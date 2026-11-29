@@ -208,6 +208,22 @@ tr.out td { color: #5f5f5f; } tr.pitting td { color: #ffd54f; } tr.stayout td { 
         <div class="muted small" id="rivals-feuds"></div>
       </div>
       <div class="box">
+        <h3><span>Sound sets</span><span class="muted small" id="snd-active"></span></h3>
+        <div class="muted small">AIMOD 2.2's sound sets: a folder of loose WAV files for a series (engine, crash, horn, spotter...). NR2003 reads loose sounds from its sound folder ahead of sound.dat, so a set is copied in while the game is closed and used from its next start. Every file is checked first (16-bit, 22050 Hz, the channel count of the game's own file), the game's own loose sounds are kept once in sound\_stock_backup, only files AIMOD wrote are ever replaced or removed, and a set that leaves sounds out keeps the originals for those.</div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:6px">
+          <label>Sounds for series <select id="snd-series"></select></label>
+          <label>Sound set <select id="snd-set"></select></label>
+          <button id="snd-apply">Apply (NR2003 closed)</button>
+          <button id="snd-restore" title="Put the original loose sounds back (removes only files AIMOD wrote).">Put the original sounds back</button>
+        </div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:6px">
+          <input id="snd-name" placeholder="Name for a new set (optional)" style="min-width:200px">
+          <button id="snd-import">Add a set from a folder of WAVs...</button>
+          <button id="snd-folder">Open the sound sets folder</button>
+        </div>
+        <div class="muted small" id="snd-msg"></div>
+      </div>
+      <div class="box">
         <h3><span>Stages</span></h3>
         <div class="muted small">Stages are set once, in the Stage Racing window (or by picking a real race there). AIMOD plans its stage-break stops to those lap numbers whenever Stage Racing is on; the stage fields in a preset are only used when it is off. Stage Racing's "Stages off" means no stage breaks at all - and for the AIMOD 2.2 crew chief the pre-stage era (stretch runs, no free stage-break tire stop).</div>
       </div>
@@ -686,6 +702,36 @@ buildParams();
 const poll = () => A.getState().then(paint).catch(() => {});
 poll(); setInterval(poll, 1000);
 setInterval(() => { if ($('tab-setup').style.display !== 'none') { loadSetup(false); loadTeams(false); } }, 3000);
+
+// AIMOD sound sets (aimod/soundsets.js)
+(function () {
+  const SND = window.shl.aimod.sounds, $s = (id) => document.getElementById(id);
+  let SS = null, busyS = false;
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function paintS(r) {
+    if (r) SS = r;
+    if (!SS) return;
+    const keep = $s('snd-series').value;
+    $s('snd-series').innerHTML = SS.series.length ? SS.series.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') : '<option value="">(no series folders found)</option>';
+    if (keep && SS.series.includes(keep)) $s('snd-series').value = keep;
+    const series = $s('snd-series').value;
+    $s('snd-set').innerHTML = SS.sets.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+    $s('snd-set').value = (SS.byMod && SS.byMod[series]) || 'Original sounds';
+    $s('snd-active').textContent = SS.gameDir ? 'In the game now: ' + (SS.active || 'Original sounds') + (SS.running ? ' (NR2003 is running)' : '') : "NR2003's sound folder was not found";
+    for (const id of ['snd-apply', 'snd-restore', 'snd-import', 'snd-set', 'snd-series']) $s(id).disabled = busyS || !SS.gameDir;
+    $s('snd-apply').disabled = $s('snd-restore').disabled = busyS || !SS.gameDir || SS.running;
+    if (SS.message !== undefined && SS.message !== '') { $s('snd-msg').textContent = SS.message; $s('snd-msg').style.color = SS.ok === false ? '#e0a040' : ''; }
+  }
+  async function doS(fn) { if (busyS) return; busyS = true; paintS(); try { paintS(await fn()); } catch (e) { $s('snd-msg').textContent = 'Could not do that: ' + (e.message || e); } finally { busyS = false; paintS(); } }
+  $s('snd-series').onchange = () => { $s('snd-msg').textContent = ''; paintS(); };
+  $s('snd-set').onchange = () => doS(() => SND.map($s('snd-series').value, $s('snd-set').value));
+  $s('snd-apply').onclick = () => doS(() => SND.apply($s('snd-series').value));
+  $s('snd-restore').onclick = () => doS(() => SND.restore());
+  $s('snd-import').onclick = () => doS(() => SND.importFolder($s('snd-name').value.trim()));
+  $s('snd-folder').onclick = () => SND.openFolder();
+  SND.state().then(r => paintS(Object.assign(r, { message: '' }))).catch(() => {});
+  setInterval(() => { if (!busyS) SND.state().then(r => { r.message = ''; const m = $s('snd-msg').textContent; paintS(r); $s('snd-msg').textContent = m; }).catch(() => {}); }, 5000);
+})();
 </script>
 </body>
 </html>

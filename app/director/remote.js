@@ -171,6 +171,7 @@ class Remote {
       if (u.pathname === '/api/director/events') return send(200, { events: this.svc.directorEvents(parseFloat(q('from')) || -Infinity) });
       if (u.pathname === '/api/director/at') return send(200, this.svc.directorAt(parseFloat(q('t')) || 0) || {});
       if (u.pathname === '/api/director/files') return send(200, this.svc.directorFiles());
+      if (u.pathname === '/api/replays') return send(200, this.svc.directorReplays());
       if (u.pathname === '/api/director/file') { const body = this.svc.directorFile(q('name')); return body === null ? send(404, 'No such recording.', 'text/plain') : send(200, body, 'application/x-ndjson'); }
       const artMatch = /^\/art\/(number|head|manu|logo)\/([A-Za-z0-9_-]+)\.png$/.exec(u.pathname);
       if (artMatch) {
@@ -192,7 +193,13 @@ class Remote {
       switch (u.pathname) {
         case '/api/focus': { const s = parseInt(q('slot'), 10); if (!(s >= 0 && s < 44)) return send(400, { error: 'bad slot' }); this.svc.focus(s); return send(200, { ok: true }); }
         case '/api/cam': { const c = parseInt(q('c'), 10); if (!(c >= 1 && c <= 40)) return send(400, { error: 'bad camera' }); this.svc.camera(c); return send(200, { ok: true }); }
-        case '/api/replay': { const id = parseInt(q('id'), 10); return send(200, { ok: id > 0 ? this.svc.replayCrash(id) : this.svc.replayNow() }); }
+        case '/api/replay': {
+          // RaceVision 2.0's director page: do=crash&id= / do=reel / do=live (the phone page: id= or nothing)
+          const act = q('do'), id = parseInt(q('id'), 10);
+          if (act === 'reel') return send(200, { ok: this.svc.reel() });
+          if (act === 'live') return send(200, { ok: this.svc.replayLive() });
+          return send(200, { ok: id > 0 ? this.svc.replayCrash(id) : this.svc.replayNow() });
+        }
         case '/api/reel': return send(200, { ok: this.svc.reel() });
         case '/api/live': return send(200, { ok: this.svc.replayLive() });
         case '/api/cam-adjust': { const c = parseInt(q('c'), 10); if (!(c >= 1 && c <= 40)) return send(400, { error: 'bad camera' }); return send(200, { ok: this.svc.camAdjust(c, tune(q('tune'))) }); }

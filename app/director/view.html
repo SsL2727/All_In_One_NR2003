@@ -4,6 +4,32 @@
 :root{color-scheme:dark;--bg:#0b0f15;--panel:#141a23;--line:#273241;--gold:#e8c84a;--muted:#9ca9b7;--blue:#3c9cff;--green:#46c878}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf2f8;font:14px system-ui,Segoe UI,sans-serif}header{display:flex;gap:12px;align-items:center;padding:12px 18px;background:#111720;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}h1{font-size:18px;margin:0}.chip{border:1px solid var(--line);border-radius:20px;padding:4px 9px;color:var(--muted)}.chip.live{color:var(--green);border-color:#286747}.grow{flex:1}button,select{color:#edf2f8;background:#202936;border:1px solid #344256;border-radius:5px;padding:7px 10px;cursor:pointer}main{display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:10px;padding:10px;max-width:1800px;margin:auto}.card{background:var(--panel);border:1px solid var(--line);border-radius:7px;overflow:hidden}.head{padding:9px 12px;border-bottom:1px solid var(--line);font-weight:700}.canvaswrap{padding:8px}canvas{display:block;width:100%;background:#0c1219;border-radius:4px}.map{height:min(52vh,520px)}.timeline{height:145px}.row{display:flex;gap:9px;align-items:center;padding:8px 11px;border-bottom:1px solid #222c38}.row:last-child{border-bottom:0}.row b{color:var(--gold);min-width:42px}.row span{color:var(--muted);font-size:12px}.events{max-height:34vh;overflow:auto}.field{max-height:46vh;overflow:auto}.car{display:grid;grid-template-columns:38px 42px 1fr auto;gap:7px}.car strong{color:var(--gold)}.car.on{background:#183021}.small{font-size:12px;color:var(--muted)}.tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px}.wait{color:#ffd16a}.error{color:#ff837c;padding:8px}
 @media(max-width:900px){main{grid-template-columns:1fr}.map{height:48vh}.events,.field{max-height:30vh}}
+
+/* RaceVision 2.0's director panels: drivers and cameras pickers, Up next, Replays, playback; every card folds shut from its title */
+main{grid-auto-flow:row dense}.side{grid-column:2}.wide{grid-column:1}
+@media(max-width:900px){.side,.wide{grid-column:1}}
+.card>.head{cursor:pointer;user-select:none;display:flex;align-items:center;gap:8px}.card>.head .fc{display:inline-block;width:12px;color:#6f7f92;font-size:11px;transition:transform .12s}
+.card.shut>.head .fc{transform:rotate(-90deg)}.card.shut>:not(.head){display:none!important}.head .r{margin-left:auto;font-weight:500;font-size:12px;color:var(--muted)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:5px;max-height:176px;overflow-y:auto;padding:8px}.pgrid.cams{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.ptile{background:#1b2430;border:1px solid var(--line);border-radius:6px;height:32px;display:flex;align-items:center;justify-content:center;overflow:hidden;font:700 13px system-ui;padding:0 4px;white-space:nowrap;color:#edf2f8}
+.ptile:hover{background:#243042}.ptile img{max-height:24px;max-width:100%;object-fit:contain}.ptile.queued{box-shadow:inset 0 0 0 2px #7fe3a5}.ptile.on{outline:2px solid var(--gold);outline-offset:-2px}.ptile.par{outline:2px solid #3cc8c8;outline-offset:-2px}
+.ptile.cam{justify-content:flex-start;gap:6px;font-size:12px;font-weight:600}.ptile.cam b{color:var(--gold);min-width:16px;text-align:right}.ptile.cam span{overflow:hidden;text-overflow:ellipsis}
+.qtog{padding:3px 9px;border-radius:6px;font-size:12px;font-weight:700}.qtog.on{background:var(--gold);color:#0c0e12;border-color:var(--gold)}
+.qrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px}.qauto{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:4px;margin-left:auto}.qauto input[type=number]{width:56px;background:#0c1219;color:#edf2f8;border:1px solid var(--line);border-radius:5px;padding:2px 4px}
+#qList{display:flex;flex-direction:column;gap:4px;padding:0 8px 8px}.qempty{color:#6f7f92;font-size:12px}
+.qi{display:flex;align-items:center;gap:8px;background:#1b2430;border:1px solid var(--line);border-radius:7px;padding:4px 6px 4px 8px;font-size:13px}.qi.first{border-color:var(--gold)}
+.qi b{font:700 11px system-ui;letter-spacing:.6px;color:var(--muted);width:44px;text-transform:uppercase}.qi span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qi button{padding:1px 6px}
+.rtabs{display:flex;align-items:center;gap:5px;padding:8px;flex-wrap:wrap}.rtabs .on{border-color:var(--gold);color:var(--gold)}
+#rpList{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow-y:auto;padding:0 8px 8px}
+.rrow{display:flex;align-items:center;gap:8px;background:#1b2430;border:1px solid var(--line);border-radius:7px;padding:6px 8px;cursor:pointer;font-size:13px}.rrow:hover{background:#243042}.rrow.tv{border-color:#eb554b}
+.rrow .k{font:700 11px system-ui;letter-spacing:.6px;color:#0c0e12;background:#7a8190;border-radius:4px;padding:3px 5px;flex:none}.rrow .k.w{background:var(--gold)}
+.rrow .nm{flex:1;min-width:0}.rrow .nm small{display:block;color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rempty{color:#6f7f92;font-size:12.5px;padding:6px 2px}
+.tpspeed{font:700 12px system-ui;letter-spacing:.8px;padding:3px 8px;border-radius:5px;background:#39404d;color:#fff}.tpspeed.live{background:#3a1616;color:#ff8a80}
+.tpwrap{padding:6px 12px 10px}.tpbar{position:relative;height:26px}.tpbar input[type=range]{position:absolute;left:0;right:0;top:4px;width:100%;margin:0;height:18px;background:transparent;accent-color:var(--gold)}
+.tpmarks{position:absolute;left:7px;right:7px;top:0;height:26px;pointer-events:none}.tpmarks i{position:absolute;top:0;width:3px;height:8px;border-radius:2px;background:#6b7487;margin-left:-1px}.tpmarks i.c{background:#eb554b}.tpmarks i.h{background:var(--gold)}.tpmarks i.f{background:#3cc8c8;height:26px;width:2px;opacity:.5}
+.tprow{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.tprow button{padding:4px 8px;font-size:12px}.tprow .pri{background:var(--gold);color:#0c0e12;border-color:var(--gold)}.tpsep{width:1px;height:18px;background:var(--line);margin:0 4px}
+.tplap{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:4px}.tplap input{width:56px;background:#0c1219;color:#edf2f8;border:1px solid var(--line);border-radius:5px;padding:2px 4px}.tpnote{color:var(--muted);font-size:12px;margin-left:6px}
+.tpwrap.off .tprow button{opacity:.45}#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#202936;border:1px solid var(--gold);color:#edf2f8;padding:8px 14px;border-radius:8px;display:none;z-index:9}
 </style></head><body>
 <header><img id="logo" alt="Series" style="display:none;max-width:112px;max-height:38px;object-fit:contain"><h1>🎥 Director View</h1><span class="chip" id="track">Waiting for NR2003</span><span class="chip" id="lap">Lap —</span><span class="chip" id="camera">Camera —</span><span class="chip" id="flag">Flag —</span><span class="grow"></span><select id="recordings"><option value="">Live session</option></select><button id="live">LIVE</button></header>
 <main>
@@ -11,6 +37,21 @@
  <section class="card"><div class="head">On air <span class="small" id="reason"></span></div><div id="onair" class="row">Waiting for the director…</div><div id="cut" class="row wait" style="display:none"></div><div class="head">Field</div><div id="field" class="field"></div></section>
  <section class="card"><div class="head">Decision timeline <span class="small" id="timeLabel"></span></div><div class="canvaswrap"><canvas id="timeline" class="timeline"></canvas><div class="tools"><button id="back">− 30s</button><button id="forward">+ 30s</button><button id="zoom">5 minutes</button><span class="small">Select a point to inspect that moment.</span></div></div></section>
  <section class="card"><div class="head">Recent decisions</div><div id="events" class="events"></div></section>
+
+ <section class="card side" data-fold="drivers"><div class="head"><span class="fc">▾</span>Drivers <span class="r" id="drvHint">click = on air</span><button class="qtog" id="qMode" title="Queue mode: clicks add to Up next instead of going on air (Shift-click does the same)">Queue</button></div><div class="pgrid" id="pGridCars"></div></section>
+ <section class="card side" data-fold="cams"><div class="head"><span class="fc">▾</span>Cameras <span class="r">click = on air</span></div><div class="pgrid cams" id="pGridCams"></div></section>
+ <section class="card side" data-fold="queue"><div class="head"><span class="fc">▾</span>Up next <span class="r" id="qCount"></span></div>
+  <div class="qrow"><button class="pri" id="qTake" title="Put the first queued driver and the first queued camera on air">Take next</button><button id="qClear">Clear</button><label class="qauto"><input type="checkbox" id="qAuto"> every <input type="number" id="qSecs" value="40" min="5" max="600"> s</label></div>
+  <div id="qList"><div class="qempty">Switch on Queue above, then click drivers and cameras to line them up.</div></div></section>
+ <section class="card side" data-fold="replays"><div class="head"><span class="fc">▾</span>Replays <span class="r" id="rpState"></span></div>
+  <div class="rtabs"><button class="on" data-rt="crash">Wrecks</button><button data-rt="high">Highlights</button><button data-rt="caut">Cautions</button><span style="flex:1"></span><button id="rpReel" title="Play the highlight reel">&#9654; Reel</button><button id="rpLive">Live</button></div>
+  <div id="rpList"></div></section>
+ <section class="card wide" data-fold="playback"><div class="head"><span class="fc">▾</span>Playback <span class="r" id="tpPos"></span><span class="tpspeed live" id="tpSpeed">LIVE</span></div>
+  <div class="tpwrap" id="tp"><div class="tpbar"><div class="tpmarks" id="tpMarks"></div><input type="range" id="tpSeek" min="0" max="1000" value="1000"></div>
+   <div class="tprow"><button data-tp="start">|&lt; Start</button><button data-tp="back">&lt; Frame</button><button class="pri" data-tp="toggle" id="tpPlay">Play</button><button data-tp="fwd">Frame &gt;</button><button data-tp="live">Live &gt;|</button><span class="tpsep"></span>
+    <button data-tp="rew">&lt;&lt; x2</button><button data-tp="slow" data-n="16">1/17</button><button data-tp="slow" data-n="7">1/8</button><button data-tp="slow" data-n="3">1/4</button><button data-tp="slow" data-n="1">1/2</button><button data-tp="play">1x</button><button data-tp="fast" data-n="2">x2</button><button data-tp="fast" data-n="4">x4</button><span class="tpsep"></span>
+    <button data-tp="jump" data-k="C" data-d="-1">&lt; Wreck</button><button data-tp="jump" data-k="C" data-d="1">Wreck &gt;</button><button data-tp="jump" data-k="H" data-d="-1">&lt; Highlight</button><button data-tp="jump" data-k="H" data-d="1">Highlight &gt;</button><button data-tp="jump" data-k="L" data-d="-1">&lt; Lap</button><button data-tp="jump" data-k="L" data-d="1">Lap &gt;</button><span class="tpsep"></span>
+    <span class="tplap">Lap <input type="number" id="tpLap" min="1"><button id="tpGo">Go</button></span><span class="tpnote" id="tpNote"></span></div></div></section>
 </main><div id="error" class="error"></div>
 <script>
 const K=new URLSearchParams(location.search).get('k')||'', $=id=>document.getElementById(id), api=async p=>{const r=await fetch(p+(p.includes('?')?'&':'?')+'k='+encodeURIComponent(K));if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
@@ -38,4 +79,80 @@ async function refresh(){try{$('error').textContent='';const s=await api('/api/d
 function paintEvents(){ $('events').innerHTML=events.slice().reverse().slice(0,80).map(e=>'<div class="row"><b>'+esc(e.kind)+'</b><span>'+Number(e.t).toFixed(1)+'s</span><span>'+(e.num?'#'+e.num+' ':'')+esc(e.why||'')+(e.cam?' · cam '+e.cam:'')+'</span></div>').join('')||'<div class="row small">No decisions recorded yet.</div>' }
 async function loadFile(name){if(!name){recording=false;viewT=null;events=[];sample=null;return refresh()}const r=await fetch('/api/director/file?name='+encodeURIComponent(name)+'&k='+encodeURIComponent(K));if(!r.ok)throw Error('Could not open recording');const lines=(await r.text()).split(/\r?\n/).filter(Boolean).map(x=>JSON.parse(x));recording=true;events=lines.filter(x=>x.e).map(x=>x.e);const ps=lines.filter(x=>x.p).map(x=>x.p),roster=(lines.find(x=>x.c)||{}).c||[],maprow=lines.filter(x=>x.m).at(-1);if(maprow)live={...(live||{}),map:maprow.m};if(ps.length){sample=ps[ps.length-1];viewT=sample.t;const head=lines.find(x=>x.h);live={...(live||{}),...(head?.h||{}),t:sample.t,track:head?.h?.track||'Recording',car:sample.car,cam:sample.cam,cars:sample.p.map(a=>{const c=roster.find(r=>r[0]===a[0])||[];return[a[0],a[1],c[2]||'',a[2],a[3],a[4],a[5]]}),samples:ps,timeline:{samples:ps}};paint(live)}paintEvents()}
 $('recordings').onchange=()=>loadFile($('recordings').value).catch(e=>$('error').textContent=e.message);$('live').onclick=()=>{$('recordings').value='';recording=false;sample=null;viewT=null;refresh()};$('back').onclick=()=>{viewT=Math.max(0,(viewT??live?.t??0)-30);const s=live.timeline?.samples||[];sample=s.reduce((a,b)=>Math.abs(b.t-viewT)<Math.abs(a.t-viewT)?b:a,s[0]||null);if(sample)paint(live)};$('forward').onclick=()=>{viewT=(viewT??live?.t??0)+30;const s=live.timeline?.samples||[];sample=s.reduce((a,b)=>Math.abs(b.t-viewT)<Math.abs(a.t-viewT)?b:a,s[0]||null);if(sample)paint(live)};$('zoom').onclick=()=>{zoom=zoom===300?900:zoom===900?3600:300;$('zoom').textContent=zoom===300?'5 minutes':zoom===900?'15 minutes':'1 hour';drawTimeline()};$('timeline').onclick=e=>{const r=e.currentTarget.getBoundingClientRect(),t=(live?.t||0)-zoom+((e.clientX-r.left-75)/(r.width-80))*zoom;viewT=Math.max(0,t);const s=live?.timeline?.samples||[];sample=s.reduce((a,b)=>Math.abs(b.t-viewT)<Math.abs(a.t-viewT)?b:a,s[0]||null);if(sample)paint(live)};window.onresize=()=>live&&paint(live);function poll(){refresh();setTimeout(poll,500)}poll();
-</script></body></html>
+</script>
+<script>
+// ---- RaceVision 2.0's director panels (racevision_director.html, Nov 2026), on All In One NR2003's own feed
+(function(){
+const $=id=>document.getElementById(id),K=new URLSearchParams(location.search).get('k')||'';
+const get=(p,a)=>fetch('/api/'+p+'?'+new URLSearchParams(Object.assign({k:K},a||{})),{cache:'no-store'}).then(async r=>{const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}if(!r.ok)throw Error((j&&j.error)||t);return j});
+const post=(p,a)=>fetch('/api/'+p+'?'+new URLSearchParams(Object.assign({k:K},a||{})),{method:'POST',cache:'no-store'}).then(async r=>{const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}if(!r.ok)throw Error((j&&j.error)||t);return j||{}});
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toastEl=document.createElement('div');toastEl.id='toast';document.body.appendChild(toastEl);
+function toast(s){toastEl.textContent=s;toastEl.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>toastEl.style.display='none',2600)}
+const L=()=>(typeof live!=='undefined'?live:null),viewing=()=>typeof recording!=='undefined'&&recording;
+const art=(kind,n,s)=>'/art/'+kind+'/'+n+'.png?s='+encodeURIComponent(s||'')+'&k='+encodeURIComponent(K);
+// every card folds shut from its title (remembered in this browser)
+let shut;try{shut=JSON.parse(localStorage.getItem('rvDirShut')||'{}')}catch(e){shut={}}
+document.querySelectorAll('main>section.card').forEach((c,i)=>{const h=c.querySelector('.head');if(!h)return;const k=c.dataset.fold||('card'+i);c.dataset.fold=k;if(!h.querySelector('.fc'))h.insertAdjacentHTML('afterbegin','<span class="fc">▾</span>');if(shut[k])c.classList.add('shut');
+ h.addEventListener('click',ev=>{if(ev.target.closest('button,input,label,select'))return;c.classList.toggle('shut');shut[k]=c.classList.contains('shut');try{localStorage.setItem('rvDirShut',JSON.stringify(shut))}catch(e){}window.dispatchEvent(new Event('resize'));if(k==='replays')replaysPoll();if(k==='playback')tpPoll()})});
+const isShut=k=>{const f=document.querySelector('main>section.card[data-fold="'+k+'"]');return !f||f.classList.contains('shut')};
+// ---- drivers and cameras: cars in a fixed order (their slot, so the grid never jumps), cameras as listed; click = on air, or line them up
+let pickCams=[],Q=[];try{Q=JSON.parse(localStorage.getItem('rvDirQ')||'[]')}catch(e){Q=[]}
+const saveQ=()=>{try{localStorage.setItem('rvDirQ',JSON.stringify(Q))}catch(e){}};let qMode=false,sig='';
+async function loadCams(){try{const S=await get('state');pickCams=(S.library||[]).filter(c=>!c.hidden).map(c=>({n:c.id,name:c.name||('Camera '+c.id)}));sig=''}catch(e){}}
+const cars=()=>{const s=L();const m={};for(const c of (s&&s.cars)||[])m[c[0]]={num:c[1],name:c[2]};return m};
+const carLabel=sl=>{const i=cars()[sl];return i?'#'+i.num+' '+(i.name||''):'car '+sl},camLabel=n=>{const c=pickCams.find(x=>x.n===n);return 'Camera '+n+(c?' '+c.name:'')};
+function renderPicker(){const s=L()||{},on=s.car??-1,oth=s.other??-1,cam=s.cam??-1,C=cars(),slots=Object.keys(C).map(Number).sort((a,b)=>a-b);
+ const k=[on,oth,cam,s.series,slots.join(','),pickCams.length,Q.map(q=>q.t+q.id).join(',')].join('|');if(k===sig)return;sig=k;const inQ=(t,id)=>Q.some(q=>q.t===t&&q.id===id);
+ $('pGridCars').innerHTML=slots.map(sl=>{const i=C[sl],n=String(i.num),img=/^\d{1,4}$/.test(n)&&s.series?'<img src="'+art('number',n,s.series)+'" alt="" onerror="this.replaceWith(document.createTextNode(\'#'+esc(n)+'\'))">':'#'+esc(n);
+  return '<button class="ptile'+(sl===on?' on':sl===oth?' par':'')+(inQ('car',sl)?' queued':'')+'" data-slot="'+sl+'" title="'+esc('#'+n+' '+(i.name||''))+'">'+img+'</button>'}).join('')||'<span class="qempty">No cars yet.</span>';
+ $('pGridCams').innerHTML=pickCams.map(c=>'<button class="ptile cam'+(c.n===cam?' on':'')+(inQ('cam',c.n)?' queued':'')+'" data-cam="'+c.n+'" title="'+esc(c.name)+'"><b>'+c.n+'</b><span>'+esc(c.name)+'</span></button>').join('')||'<span class="qempty">No cameras listed.</span>';
+ renderQueue()}
+async function putOnAir(kind,id){try{if(kind==='car'){await get('focus',{slot:id});toast('On air: '+carLabel(id)+' (the director waits a while)')}else{await post('cam',{c:id});toast('Camera '+id)}}catch(e){toast(e.message)}}
+function pickClick(ev){const t=ev.target.closest('.ptile');if(!t||viewing())return;const kind=t.dataset.slot!=null?'car':'cam',id=+(kind==='car'?t.dataset.slot:t.dataset.cam);
+ if(qMode||ev.shiftKey){const at=Q.findIndex(q=>q.t===kind&&q.id===id);if(at>=0)Q.splice(at,1);else Q.push({t:kind,id});saveQ();sig='';renderPicker()}else putOnAir(kind,id)}
+$('pGridCars').addEventListener('click',pickClick);$('pGridCams').addEventListener('click',pickClick);
+$('qMode').addEventListener('click',()=>{qMode=!qMode;$('qMode').classList.toggle('on',qMode);$('drvHint').textContent=qMode?'click = add to Up next':'click = on air'});
+// ---- Up next: the first queued driver and camera on air together, by hand or every N seconds (kept in this browser, runs while the page is open)
+function renderQueue(){const l=$('qList');$('qCount').textContent=Q.length?Q.length+' queued':'';if(!Q.length){l.innerHTML='<div class="qempty">Switch on Queue above, then click drivers and cameras to line them up. Shift-click adds one without switching it on.</div>';return}
+ const fc=Q.findIndex(q=>q.t==='car'),fm=Q.findIndex(q=>q.t==='cam');l.innerHTML=Q.map((q,i)=>'<div class="qi'+(i===fc||i===fm?' first':'')+'"><b>'+(q.t==='car'?'Driver':'Cam')+'</b><span>'+esc(q.t==='car'?carLabel(q.id):camLabel(q.id))+'</span><button data-qu="'+i+'" title="Move up">&#9650;</button><button data-qx="'+i+'" title="Remove">&times;</button></div>').join('')}
+$('qList').addEventListener('click',ev=>{const u=ev.target.closest('[data-qu]'),x=ev.target.closest('[data-qx]');if(u){const i=+u.dataset.qu;if(i>0)[Q[i-1],Q[i]]=[Q[i],Q[i-1]]}else if(x)Q.splice(+x.dataset.qx,1);else return;saveQ();sig='';renderPicker()});
+async function takeNext(){if(viewing())return;const ci=Q.findIndex(q=>q.t==='car'),mi=Q.findIndex(q=>q.t==='cam');if(ci<0&&mi<0){toast('Nothing in Up next.');return}
+ const car=ci>=0?Q[ci]:null,cam=mi>=0?Q[mi]:null;Q=Q.filter(q=>q!==car&&q!==cam);saveQ();if(car)await putOnAir('car',car.id);if(cam)await putOnAir('cam',cam.id);sig='';renderPicker()}
+$('qTake').addEventListener('click',takeNext);$('qClear').addEventListener('click',()=>{Q=[];saveQ();sig='';renderPicker()});
+let qLeft=0;setInterval(()=>{if(!$('qAuto').checked||!Q.length||viewing()){qLeft=0;return}const secs=Math.max(5,+$('qSecs').value||40);if(qLeft<=0)qLeft=secs;if(--qLeft<=0)takeNext()},1000);
+// ---- playback: NR2003's own replay tape (scrub, frame step, slow motion, laps, wrecks, highlights), as on the phone page
+let TP=null,tpDrag=false,tpKey='';
+const tpTime=(f,rate)=>{const s=Math.max(0,Math.round(f/(rate||36)));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+async function tpSend(a){try{await post('tape/ctl',a);setTimeout(tpPoll,250)}catch(e){toast(e.message)}}
+async function tpPoll(){clearTimeout(tpPoll.t);if(viewing()){tpPoll.t=setTimeout(tpPoll,3000);return}
+ try{TP=await get('tape');const t=TP,lv=t.mode!==1;$('tpSpeed').textContent=t.speed||'LIVE';$('tpSpeed').className='tpspeed'+(lv?' live':'');$('tp').className='tpwrap'+(t.can||!lv?'':' off');
+  if(t.frames>0){let lap='';for(const m of t.marks||[])if(m.t==='L'&&m.f<=t.idx)lap=m.l;$('tpPos').textContent=lv?tpTime(t.frames,t.rate)+' of race recorded':tpTime(t.idx,t.rate)+' / '+tpTime(t.frames,t.rate)+(lap?'  -  '+lap:'');
+   if(!tpDrag)$('tpSeek').value=lv?1000:Math.round(1000*t.idx/Math.max(1,t.frames-1));const key=t.frames+':'+(t.marks||[]).length;
+   if(key!==tpKey){tpKey=key;$('tpMarks').innerHTML=(t.marks||[]).filter(m=>m.t!=='L').map(m=>'<i class="'+(m.t==='C'?'c':m.t==='H'?'h':m.t==='F'?'f':'')+'" style="left:'+(100*m.f/Math.max(1,t.frames-1)).toFixed(2)+'%" title="'+esc(m.l)+'"></i>').join('');if(!isShut('replays'))renderReplays()}
+  }else $('tpPos').textContent='';$('tpPlay').textContent=!lv&&t.step!==0?'Pause':'Play';$('tpNote').textContent=t.msg||(!t.can&&lv?(t.why||''):'')}catch(e){}
+ tpPoll.t=setTimeout(tpPoll,document.hidden?4000:isShut('playback')?3000:500)}
+$('tp').addEventListener('click',e=>{const b=e.target.closest('[data-tp]');if(!b)return;const k=b.dataset.tp;
+ if(k==='start')tpSend({do:'start'});else if(k==='back')tpSend({do:'step',d:-1});else if(k==='fwd')tpSend({do:'step',d:1});else if(k==='toggle')tpSend({do:TP&&TP.mode===1&&TP.step!==0?'pause':'play'});
+ else if(k==='live')tpSend({do:'live'});else if(k==='play')tpSend({do:'play'});else if(k==='slow')tpSend({do:'slow',n:b.dataset.n});else if(k==='fast')tpSend({do:'fast',n:b.dataset.n});else if(k==='rew')tpSend({do:'fast',n:2,rev:1});else if(k==='jump')tpSend({do:'jump',kind:b.dataset.k,d:b.dataset.d})});
+$('tpSeek').addEventListener('input',e=>{tpDrag=true;if(TP&&TP.frames>0)$('tpPos').textContent=tpTime(e.target.value/1000*TP.frames,TP.rate)+' / '+tpTime(TP.frames,TP.rate)});
+$('tpSeek').addEventListener('change',e=>{tpDrag=false;tpSend({do:'seek',f:(e.target.value/1000).toFixed(4)})});
+$('tpGo').onclick=()=>{const n=parseInt($('tpLap').value,10);if(n>0)tpSend({do:'lap',n})};
+// ---- replays: wrecks and highlights logged this race (click = replay it), the highlight reel, the cautions on the tape
+let RP=null,rpTab='crash',rpSig='';
+async function replaysPoll(){clearTimeout(replaysPoll.t);if(!viewing()&&!isShut('replays')){try{const r=await get('replays'),k=JSON.stringify(r);if(k!==rpSig){rpSig=k;RP=r;renderReplays()}}catch(e){}}replaysPoll.t=setTimeout(replaysPoll,document.hidden?5000:1500)}
+function renderReplays(){const box=$('rpList');if(!box)return;const ago=s=>s<90?Math.round(s)+'s ago':Math.round(s/60)+' min ago',isCrash=c=>!c.kind||c.kind==='crash';let html='';
+ if(rpTab==='caut'){const marks=TP?(TP.marks||[]).filter(m=>m.t==='F'&&m.l==='CAUTION'):[];html=marks.length?marks.slice().reverse().map(m=>'<div class="rrow" data-seek="'+m.f+'"><span class="k">CAUTION</span><span class="nm">'+esc(tpTime(m.f,TP.rate))+' into the race<small>click to jump the replay there</small></span></div>').join(''):'<div class="rempty">No cautions on the tape yet.</div>'}
+ else if(RP){const list=RP.crashes.filter(c=>rpTab==='crash'?isCrash(c):!isCrash(c));
+  html=list.length?list.map(c=>'<div class="rrow'+(RP.playing===c.id?' tv':'')+'" data-crash="'+c.id+'"><span class="k'+(c.worthy?' w':'')+'">LAP '+(c.lap+1)+'</span><span class="nm">'+esc(c.who)+'<small>'+(isCrash(c)?c.cars+' car'+(c.cars===1?'':'s')+'  ·  damage '+Number(c.damage).toFixed(2):esc(c.what))+'  ·  '+ago(c.ago)+(c.replayed?'  ·  shown':'')+'</small></span>'+(RP.playing===c.id?'<span class="k" style="background:#eb554b;color:#fff">ON</span>':'')+'</div>').join('')
+   :'<div class="rempty">'+(rpTab==='crash'?'No wrecks logged this race yet.':'No highlights logged this race yet.')+'</div>';
+  $('rpState').textContent=RP.playing>=0?(RP.reel?'reel  ·  ':'replaying  ·  ')+'angle '+RP.take+' of '+RP.takes:RP.inCar?"you're in the car":''}
+ box.innerHTML=html}
+$('rpList').addEventListener('click',async e=>{const c=e.target.closest('[data-crash]'),sk=e.target.closest('[data-seek]');try{if(c){await post('replay',{do:'crash',id:c.dataset.crash});toast('Replay rolling')}else if(sk&&TP&&TP.frames>1)tpSend({do:'seek',f:(+sk.dataset.seek/(TP.frames-1)).toFixed(4)})}catch(err){toast(err.message)}});
+document.querySelectorAll('[data-rt]').forEach(b=>b.addEventListener('click',()=>{rpTab=b.dataset.rt;document.querySelectorAll('[data-rt]').forEach(x=>x.classList.toggle('on',x===b));renderReplays()}));
+$('rpReel').onclick=async()=>{try{await post('replay',{do:'reel'});toast('Highlight reel')}catch(e){toast(e.message)}};
+$('rpLive').onclick=async()=>{try{await post('replay',{do:'live'})}catch(e){toast(e.message)}};
+loadCams();setInterval(loadCams,10000);setInterval(renderPicker,500);replaysPoll();tpPoll();
+})();
+</script>
+</body></html>

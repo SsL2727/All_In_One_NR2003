@@ -144,6 +144,16 @@ table { border-collapse: collapse; width: 100%; font-size: 12px; } td, th { bord
     </div>
 
     <div class="box">
+      <h3>Telemetry <span class="muted small">(RaceControl 2.0)</span></h3>
+      <div class="row"><label class="l">In-car steering wheel and arms follow the real steering</label><input type="checkbox" id="realwheel"></div>
+      <div class="muted small">NR2003 turns a car's in-car steering wheel (and the driver's arms) from how fast the car is turning, times your setup's steering ratio, cut to 7 when you aren't driving, so the AI wheels show the wrong amount and it changes with speed. With this on they turn by the car's actual front wheel steer times your setup's steering ratio, the same angle the telemetry strip shows. Your own car is left as the game draws it. (A small change in NR2003's memory, put back when this is off; not in read-only test mode.)</div>
+      <div class="row"><label class="l">Show the telemetry strip over the game</label><input type="checkbox" id="telestrip"><button id="placestrip">Place the strip…</button></div>
+      <div class="muted small">A small TV style strip: the car's throttle (green) and brake (red) as running lines over the last few seconds, and a steering wheel that turns with the car (round wheel for NASCAR formats, formula wheel for Indy). The AI have no brake value of their own: the brake is worked out from how hard the car slows with the throttle off. In custom qualifying it follows the car on the timing box; in races and every other session it follows the car on TV. NR2003 must run windowed or borderless. Place it: drag, the mouse wheel sizes it, Enter or double-click saves, Esc cancels.</div>
+      <div class="row"><button id="telewin">Telemetry window…</button></div>
+      <div class="muted small">SMT style traces: tick drivers to follow their lap live, tick any of their timed laps (or their best) to lay them over each other: speed, throttle, brake, steering and the time gained or lost round the lap. Laps are recorded while qualifying runs, for every car in it.</div>
+    </div>
+
+    <div class="box">
       <h3>Graphics over the game</h3>
       <div class="row"><label class="l">Show the box over the game</label><input type="checkbox" id="showbox"><button id="placebox">Place it…</button></div>
       <div class="row"><label class="l">Style</label><select id="qstyle"><option value="box">Timing box</option><option value="broadcast">Broadcast panel (telemetry, laps, running order)</option></select></div>
@@ -184,6 +194,7 @@ bind('dnq', 'QualDnq', e => Math.max(15, Math.min(600, parseInt(e.value, 10) || 
 bind('rounds', 'QualRounds', e => e.value.trim()); bind('brk', 'QualBreak', e => Math.max(0, Math.min(600, parseInt(e.value, 10) || 0)));
 bind('qpace', 'QualPace'); bind('fuel', 'QualFuel', e => Math.max(0, Math.min(100, parseInt(e.value, 10) || 0)));
 bind('match', 'QualMatchPace'); bind('showbox', 'ShowQualBox');
+bind('realwheel', 'RealWheel'); bind('telestrip', 'ShowTeleStrip');
 bind('porder', 'QualPracticeOrder'); bind('pfast', 'QualFastestLast', e => e.value === 'last'); bind('qboost', 'QualBoost', ival(50, 300, 100));
 bind('mcars', 'QualMergeCars', ival(1, 46, 43)); bind('mplayer', 'QualMergePlayerIn');
 const note = (id) => (r) => { $(id).textContent = (r && r.message) || ''; refresh(); };
@@ -205,6 +216,8 @@ $('rc-dry').addEventListener('change', () => set({ dryRun: $('rc-dry').checked }
 $('start').addEventListener('click', () => qual.start().then(refresh));
 $('stop').addEventListener('click', () => qual.stop().then(refresh));
 $('placebox').addEventListener('click', () => qual.placeBox());
+$('placestrip').addEventListener('click', () => window.shl.rc.placeStrip());
+$('telewin').addEventListener('click', () => window.shl.rc.openTelemetry());
 $('placebanner').addEventListener('click', () => qual.placeBanner());
 $('draw').addEventListener('click', () => { $('order').value = ''; set({ QualOrder: '' }); });
 $('getfield').addEventListener('click', async () => {
@@ -230,6 +243,7 @@ function paint(s) {
   fill('fmt', c.QualFormat); fill('laps', c.QualLaps); fill('release', c.QualRelease); fill('relval', c.QualReleaseValue);
   fill('dnq', c.QualDnq); fill('order', c.QualOrder); fill('rounds', c.QualRounds); fill('brk', c.QualBreak);
   fill('qpace', c.QualPace); fill('fuel', c.QualFuel); fill('match', c.QualMatchPace); fill('showbox', c.ShowQualBox);
+  fill('realwheel', c.RealWheel !== false); fill('telestrip', c.ShowTeleStrip);
   const fmt = c.QualFormat || 'off', singleLike = fmt === 'single' || fmt === 'indyoval';
   $('single-opts').classList.toggle('hide', !singleLike);
   $('laps-row').classList.toggle('hide', fmt !== 'single'); $('indylaps-row').classList.toggle('hide', fmt !== 'indyoval');

@@ -46,22 +46,6 @@
     <div class="muted small" id="preset-status">The Train presets include saved race.lp, minrace.lp and maxrace.lp edits. AIO applies those lines in game memory without changing the track files.</div>
   </div></section>
 
-  <h2 class="group-title" style="margin:18px 2px 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)">INI Files and Race</h2>
-  <section class="card"><div class="body stack">
-    <div class="mod-head"><b>INI tweaks</b><span class="chip plain" id="it-chip">-</span></div>
-    <div class="desc">AI Enhanced's INI Files tab, run by All In One NR2003: the papy_ai.ini values NR2003 keeps in memory (143 of them). Type a value for any you want to change; it is held in the game while NR2003 runs (written again if the game reloads its file), with or without AI Enhanced. Empty a box to give that value back to the game. Everything goes back to the game's own values when you clear it, or when NR2003 or All In One NR2003 closes.</div>
-    <div class="row wrap"><input id="it-filter" placeholder="Filter, e.g. draft" style="min-width:220px"><label class="check"><input type="checkbox" id="it-only"> Only the ones I changed</label><button class="btn sm" id="it-clear">Clear all tweaks</button></div>
-    <div id="it-table" class="small" style="max-height:420px;overflow:auto"></div>
-    <div class="muted small" id="it-status"></div>
-  </div></section>
-  <section class="card"><div class="body stack">
-    <div class="mod-head"><label class="check big"><input type="checkbox" id="lt-on"> <b>Race: lap triggers</b></label><span class="chip plain" id="lt-chip">Off</span></div>
-    <div class="desc">AI Enhanced's Race tab, run by All In One NR2003. Each trigger fires once in a race (a yellow or restart trigger at every yellow or restart) and puts its INI values on top of the tweaks above for the rest of the race: an AI Enhanced preset's INI values, values you type (one per line, like <code>ai_drafting_distance = 2.5</code>), or both. When the race ends it is the tweaks alone again. Lap, % and laps-to-go triggers fire under green.</div>
-    <div id="lt-list" class="stack"></div>
-    <div class="row wrap"><button class="btn sm" id="lt-add">Add a trigger</button><button class="btn sm primary" id="lt-save">Save the triggers</button><span class="small muted" id="lt-msg"></span></div>
-    <div class="muted small" id="lt-status"></div>
-  </div></section>
-
   <h2 class="group-title" style="margin:18px 2px 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)">Special modes</h2>
   <div class="mods" id="mods"></div>
 
@@ -262,78 +246,4 @@ setInterval(async () => {
     if (JSON.stringify(n.settings) !== before && !document.activeElement?.matches('input[type=number]')) paint(); else paintStatus();
   } catch (e) { /* the next poll */ }
 }, 2000);
-</script><script src="ui.js">
-// INI Files and Race tabs (aie/tweaks.js)
-const TW = window.shl.aie.tweaks;
-let TS = null, ltItems = [], ltDirty = false;
-const twEsc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const fmtNum = (v) => (v == null || !Number.isFinite(Number(v)) ? '-' : String(Math.round(Number(v) * 10000) / 10000));
-function itPaint() {
-  if (!TS) return;
-  const f = $('it-filter').value.trim().toLowerCase(), only = $('it-only').checked;
-  const rows = TS.params.filter(p => (!f || p.name.toLowerCase().includes(f)) && (!only || p.yours != null));
-  const keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.ini : null;
-  if (keep) return;                                  // do not redraw under the box being typed in
-  $('it-table').innerHTML = '<table style="width:100%;border-collapse:collapse"><tr><th align="left">Parameter</th><th align="right">In NR2003 now</th><th align="right">The game’s own</th><th align="left">Yours</th></tr>' +
-    rows.map(p => '<tr><td>' + twEsc(p.name) + '</td><td align="right">' + fmtNum(p.value) + '</td><td align="right">' + fmtNum(p.base != null ? p.base : p.value) + '</td><td><input data-ini="' + twEsc(p.name) + '" value="' + (p.yours == null ? '' : twEsc(p.yours)) + '" style="width:90px"></td></tr>').join('') + '</table>' +
-    (rows.length ? '' : '<div class="muted">No parameter matches.</div>');
-  for (const box of document.querySelectorAll('input[data-ini]')) box.onchange = async () => {
-    const v = box.value.trim();
-    if (v !== '' && !Number.isFinite(Number(v))) { $('it-status').textContent = box.dataset.ini + ': not a number'; return; }
-    TS = Object.assign(TS, await TW.set({ ini: { [box.dataset.ini]: v === '' ? null : Number(v) } }));
-    await twLoad();
-  };
-  const n = Object.keys(TS.ini || {}).length;
-  $('it-chip').textContent = n ? n + ' changed' : 'Game values'; $('it-chip').className = 'chip ' + (n ? 'ok' : 'plain');
-  $('it-status').textContent = TS.reason || '';
-}
-const LT_TYPES = [['fixed', 'On lap'], ['range', 'Between laps'], ['percent', 'At % of the race'], ['percent_range', 'Between % of the race'], ['laps_to_go', 'Laps to go'], ['laps_to_go_range', 'Between laps to go'], ['yellow', 'At each yellow'], ['restart', 'At each restart']];
-const LT_FIELDS = { fixed: [['lap_number', 'lap']], range: [['lap_min', 'from lap'], ['lap_max', 'to lap']], percent: [['percent', '%']], percent_range: [['percent_min', 'from %'], ['percent_max', 'to %']], laps_to_go: [['laps_to_go', 'to go']], laps_to_go_range: [['laps_to_go_min', 'from'], ['laps_to_go_max', 'to go']], yellow: [], restart: [] };
-const iniText = (o) => Object.entries(o || {}).map(([k, v]) => k + ' = ' + v).join('\n');
-function ltPaint() {
-  if (!TS) return;
-  const presets = TS.presets || [];
-  $('lt-list').innerHTML = ltItems.length ? ltItems.map((t, i) => '<div class="card" style="padding:8px" data-i="' + i + '"><div class="row wrap">' +
-    '<label class="check"><input type="checkbox" data-k="on" ' + (t.on !== false ? 'checked' : '') + '> On</label>' +
-    '<select data-k="type">' + LT_TYPES.map(([v, l]) => '<option value="' + v + '"' + (t.type === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
-    (LT_FIELDS[t.type] || []).map(([k, l]) => '<label>' + l + ' <input data-k="' + k + '" value="' + twEsc(t[k] == null ? '' : t[k]) + '" style="width:60px"></label>').join('') +
-    '<label>Preset <select data-k="presetId"><option value="">none</option>' + presets.map(p => '<option value="' + twEsc(p.id) + '"' + (t.presetId === p.id ? ' selected' : '') + '>' + twEsc(p.name) + (p.ini ? ' (' + p.ini + ' INI values)' : ' (no INI values)') + '</option>').join('') + '</select></label>' +
-    '<button class="btn sm" data-k="remove">Remove</button></div>' +
-    '<div class="row wrap"><textarea data-k="ini" rows="3" style="width:100%;font-family:monospace" placeholder="ai_drafting_distance = 2.5">' + twEsc(typeof t.ini === 'string' ? t.ini : iniText(t.ini)) + '</textarea></div>' +
-    '<div class="row"><input data-k="description" value="' + twEsc(t.description || '') + '" placeholder="Note (optional)" style="width:100%"></div></div>').join('') : '<div class="muted small">No triggers yet.</div>';
-  for (const card of document.querySelectorAll('#lt-list [data-i]')) {
-    const i = Number(card.dataset.i);
-    for (const el of card.querySelectorAll('[data-k]')) {
-      const k = el.dataset.k;
-      if (k === 'remove') { el.onclick = () => { ltItems.splice(i, 1); ltDirty = true; ltPaint(); }; continue; }
-      el.onchange = () => {
-        const t = ltItems[i];
-        if (k === 'on') t.on = el.checked;
-        else if (k === 'type') { t.type = el.value; ltDirty = true; ltPaint(); return; }
-        else if (k === 'presetId') { t.presetId = el.value; const p = presets.find(x => x.id === el.value); t.presetName = p ? p.name : ''; }
-        else if (k === 'ini' || k === 'description') t[k] = el.value;
-        else t[k] = el.value === '' ? undefined : Number(el.value);
-        ltDirty = true; $('lt-msg').textContent = 'Not saved yet.';
-      };
-    }
-  }
-  const tr = TS.triggers || { enabled: false };
-  $('lt-on').checked = !!tr.enabled;
-  $('lt-chip').textContent = tr.enabled ? (TS.race ? TS.race.fired.length + ' fired' : 'On') : 'Off'; $('lt-chip').className = 'chip ' + (tr.enabled ? 'ok' : 'plain');
-  $('lt-status').textContent = TS.race ? 'This race (' + TS.race.laps + ' laps): ' + (TS.race.armed.length ? TS.race.armed.map(a => a.label + (a.done ? ' (fired)' : '')).join(', ') : 'nothing armed') : (tr.enabled ? 'Waiting for a race.' : '');
-}
-async function twLoad() { try { TS = await TW.state(); if (!ltDirty) ltItems = (TS.triggers && TS.triggers.items || []).map(t => Object.assign({}, t, { ini: iniText(t.ini) })); itPaint(); if (!ltDirty) ltPaint(); else { $('lt-chip').textContent = (TS.triggers && TS.triggers.enabled) ? 'On' : 'Off'; } } catch (e) { $('it-status').textContent = 'Not available: ' + (e.message || e); } }
-$('it-filter').oninput = () => itPaint();
-$('it-only').onchange = () => itPaint();
-$('it-clear').onclick = async () => { if (!confirm('Clear every INI tweak? The game gets its own values back.')) return; await TW.set({ clearIni: true }); await twLoad(); };
-$('lt-on').onchange = async () => { await TW.set({ triggers: { enabled: $('lt-on').checked } }); await twLoad(); };
-$('lt-add').onclick = () => { ltItems.push({ on: true, type: 'fixed', lap_number: 10, presetId: '', ini: '' }); ltDirty = true; $('lt-msg').textContent = 'Not saved yet.'; ltPaint(); };
-$('lt-save').onclick = async () => {
-  const bad = [];
-  for (const t of ltItems) { const r = await TW.checkIni(t.ini || ''); if (r.bad.length) bad.push(...r.bad); }
-  if (bad.length) { $('lt-msg').textContent = 'Not saved: these lines are not INI values: ' + bad.slice(0, 5).join(' | '); return; }
-  await TW.set({ triggers: { items: ltItems } }); ltDirty = false; $('lt-msg').textContent = 'Saved.'; await twLoad();
-};
-twLoad();
-setInterval(() => { const a = document.activeElement; if (a && (a.dataset && (a.dataset.ini || a.dataset.k))) return; twLoad(); }, 3000);
-</script></body></html>
+</script><script src="ui.js"></script></body></html>

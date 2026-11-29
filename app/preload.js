@@ -92,7 +92,6 @@ contextBridge.exposeInMainWorld('shl', {
   },
   // AI Enhanced Environment (grip + rubber), random rubber, per-track presets (app/aie/service.js)
   aie: {
-    tweaks: { state: () => ipcRenderer.invoke('aie-tweaks:state'), set: (p) => ipcRenderer.invoke('aie-tweaks:set', p), checkIni: (t) => ipcRenderer.invoke('aie-tweaks:check-ini', t) },
     getState: () => ipcRenderer.invoke('aie:get-state'), setConfig: (p) => ipcRenderer.invoke('aie:set-config', p), presets: () => ipcRenderer.invoke('aie:presets'), iniList: () => ipcRenderer.invoke('aie:ini-list'),
     applyPreset: (id) => ipcRenderer.invoke('aie:apply-preset', id), setTrackPreset: (t, id) => ipcRenderer.invoke('aie:set-track-preset', t, id),
     roll: () => ipcRenderer.invoke('aie:roll'), cleanRubber: () => ipcRenderer.invoke('aie:clean-rubber'), importPreset: () => ipcRenderer.invoke('aie:import-preset'),
@@ -112,6 +111,7 @@ contextBridge.exposeInMainWorld('shl', {
   },
   // AIMOD pit strategy, built in (app/aimod/service.js)
   aimod: {
+    sounds: { state: () => ipcRenderer.invoke('aimod-sounds:state'), map: (series, set) => ipcRenderer.invoke('aimod-sounds:map', series, set), importFolder: (name) => ipcRenderer.invoke('aimod-sounds:import', name), apply: (series) => ipcRenderer.invoke('aimod-sounds:apply', series), restore: () => ipcRenderer.invoke('aimod-sounds:restore'), openFolder: () => ipcRenderer.invoke('aimod-sounds:open-folder') },
     getState: () => ipcRenderer.invoke('aimod:get-state'), getSetup: () => ipcRenderer.invoke('aimod:get-setup'),
     setConfig: (p) => ipcRenderer.invoke('aimod:set-config', p), setParams: (v) => ipcRenderer.invoke('aimod:set-params', v),
     loadPreset: (n) => ipcRenderer.invoke('aimod:load-preset', n), savePreset: (n) => ipcRenderer.invoke('aimod:save-preset', n),
@@ -149,6 +149,12 @@ contextBridge.exposeInMainWorld('shl', {
   },
   rc: {
     get:          ()  => ipcRenderer.invoke('rc:get-state'),
+    // RaceControl 2.0 telemetry: the window's data, the strip's placing and the window itself
+    teleState:    ()  => ipcRenderer.invoke('rc:tele-state'),
+    teleLap:      (car, no) => ipcRenderer.invoke('rc:tele-lap', car, no),
+    teleLive:     (car, no, from) => ipcRenderer.invoke('rc:tele-live', car, no, from),
+    placeStrip:   ()  => ipcRenderer.invoke('rc:place-strip'),
+    openTelemetry: () => ipcRenderer.invoke('open-telemetry-window'),
     set:          (p) => ipcRenderer.invoke('rc:set-config', p),
     mapState:     ()  => ipcRenderer.invoke('rc:map-state'),
     mapCone:      (d) => ipcRenderer.invoke('rc:map-cone', d),
@@ -187,6 +193,14 @@ contextBridge.exposeInMainWorld('shl', {
   rcGfx: {
     onData: (cb) => ipcRenderer.on('rcgfx:data', (e, d) => cb(d)),
     ready:  () => ipcRenderer.send('rcgfx:ready'),
+  },
+  teleStrip: {
+    onData: (cb) => ipcRenderer.on('telestrip:data', (e, d) => cb(d)),
+    ready:  () => ipcRenderer.send('telestrip:ready'),
+    move:   (dx, dy) => ipcRenderer.send('telestrip:move', dx, dy),
+    wheel:  (dir) => ipcRenderer.send('telestrip:wheel', dir),
+    save:   () => ipcRenderer.send('telestrip:save'),
+    cancel: () => ipcRenderer.send('telestrip:cancel'),
   },
   qualBox: {
     onData: (cb) => ipcRenderer.on('qualbox:data', (e, d) => cb(d)),

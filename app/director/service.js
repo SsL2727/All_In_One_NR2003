@@ -444,13 +444,26 @@ class DirectorService {
     return {
       attached: this.attached, t: f ? f.t : 0, track: f ? f.track : '', lap: f && f.order[0] ? f.order[0].laps : 0,
       flag: f ? f.flag : -1, green: !!(f && f.green), paused: d.paused, replay: this.replayState,
-      car: cur ? cur.slot : -1, kind: cur ? cur.kind : '', cam: this.cam.current(), waiting: this.cutStatus.waiting,
+      car: cur ? cur.slot : -1, other: cur && cur.other != null ? cur.other : -1, kind: cur ? cur.kind : '', cam: this.cam.current(), waiting: this.cutStatus.waiting,
       why: this.lastAct ? this.lastAct.why : '', trackLen: f ? f.trackLen : 0,
       cars: f ? f.order.map(c => [c.slot, c.num, c.name, c.x, c.y, c.pit ? 1 : 0, c.pos]) : [],
       map: this.timeline.map(f ? f.trackLen : 0), series: artSeries ? artSeries.id : '', logo: !!(artSeries && artSeries.logo),
       samples: this.timeline.samples.slice(-120), timeline: { samples: this.timeline.samples.slice(-120) },
       dynOn: this.dyn.on(), dyn: this.dyn.live(),
     };
+  }
+  // RaceVision 2.0's director page, Replays panel (racevision_remote.cpp ReplaysJson): wrecks and highlights logged this race, the most
+  // worth seeing first, with what is replaying now
+  directorReplays() {
+    const f = this.field, now = f ? f.t : 0, laps = this.timeline.events.filter(e => e.kind === 'LAP');
+    const lapAt = (t) => { let l = 0; for (const e of laps) if (e.t <= t) l = Number(e.value) || l; return l; };
+    const rs = this.replayState || {};
+    const list = this.crashes.list().map(x => ({
+      id: x.id, lap: lapAt(x.at), cars: x.cars.length, damage: x.score, worth: x.score, worthy: !!(x.kind && x.kind !== 'crash') || !!x.worthy, replayed: (x.replays || 0) > 0,
+      ago: Math.max(0, now - (x.at || 0)), who: x.cars.slice(0, 5).map(m => '#' + m.num + ' ' + m.name).join(', '), kind: x.kind || 'crash', what: x.kind && x.kind !== 'crash' ? x.what : '',
+    })).sort((a, b) => b.worth - a.worth);
+    const playing = rs.phase && rs.phase !== 'idle' ? (rs.crash || -1) : -1;
+    return { crashes: list, playing, take: rs.angle || 0, takes: rs.angles || 0, reel: rs.reel ? 1 : 0, plan: -1, inCar: !!(this.attached && this.cam.inCar && this.cam.inCar()) };
   }
   directorEvents(from = -Infinity) { return this.timeline.events.filter(e => Number(e.t) >= Number(from)); }
   directorAt(t) { return this.timeline.at(Number(t)); }

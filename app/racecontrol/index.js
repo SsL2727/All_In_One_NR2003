@@ -69,7 +69,9 @@ const DEFAULTS = {
   // the player's own run: in the order, a ready card with the game paused, calls and a countdown over the game
   QualPlayer: true, QualReadyPause: true, QualClimbOut: 90, ShowPlayerCalls: true, ShowResumeCard: true, PauseKey: 'Pause',
   QualStyle: 'box', QualLapUnit: 'time',       // the timing box, or the broadcast panel; lap times as time or as mph
-  QualBox: { x: null, y: null, scale: 1 },     // the timing box / broadcast panel: fractions of the game window, and a size factor
+  QualBox: { x: null, y: null, scale: 1 },
+  RealWheel: true, ShowTeleStrip: false,      // RaceControl 2.0 telemetry: the AI's in-car wheel follows their real steering; the in-game strip
+  TeleStrip: { x: null, y: null, scale: 1 },   // the telemetry strip's place: fractions of the game window, and a size factor     // the timing box / broadcast panel: fractions of the game window, and a size factor
   PlayerBanner: { x: null, y: null, scale: 1 },
   ResumeCard: { x: null, y: null, scale: 1 },   // the "your qualifying run - game paused" card: fractions of the game window, and a size factor
   // broadcast graphics over the game (and as web pages for OBS): the choose cone board and the caution panel; positions are "x, y, scale" in 1080-high units
@@ -126,6 +128,7 @@ class RaceControlService {
 
   // hand pit road back, remove our gate, tell AIMOD the pits are not closed
   _release() {
+    try { this._teleRelease(); } catch (e) { /* ignore */ }
     try { if (this.engine && this.attached && this.mem.isAlive()) this.engine.Shutdown(); } catch (e) { /* ignore */ }
     try { if (this.qual && this.attached && this.mem.isAlive()) this.qual.Shutdown(); } catch (e) { /* ignore */ }
     this.engine = null; this.track = null;
@@ -674,6 +677,7 @@ class RaceControlService {
     if (!this.engine) this._newEngine();
     this.engine.Tick();
     this._qualTick();
+    try { this._teleTick(cfg); } catch (e) { if (!(e instanceof GameMemoryError)) throw e; }
     this._gfx();
     try { this._feedTick(); } catch (e) { /* the feed never stops the tick */ }
     try { this._mapTick(); } catch (e) { if (!(e instanceof GameMemoryError)) throw e; }
@@ -710,6 +714,9 @@ class RaceControlService {
     ipcMain.handle('rc:throw-caution', () => { if (this.engine) this.engine.ThrowCaution(); return true; });
     ipcMain.handle('rc:gfx-sample', () => this.gfxSample());
     ipcMain.handle('rc:qual-state', () => this.qualState());
+    ipcMain.handle('rc:tele-state', () => this.teleState());
+    ipcMain.handle('rc:tele-lap', (e, car, no) => this.teleLap(car, no));
+    ipcMain.handle('rc:tele-live', (e, car, no, from) => this.teleLive(car, no, from));
     ipcMain.handle('rc:qual-start', () => this.qualStart());
     ipcMain.handle('rc:qual-stop', () => this.qualStop());
     ipcMain.handle('rc:qual-lane', (_e, n) => this.qualLane(n));
@@ -730,5 +737,7 @@ class RaceControlService {
     ipcMain.handle('rc:qual-open-results', () => { fs.mkdirSync(this._qcDir(), { recursive: true }); try { require('electron').shell.openPath(this._qcDir()); } catch (e) { /* no shell */ } return true; });
   }
 }
+
+Object.assign(RaceControlService.prototype, require('./teleservice').teleMixin);
 
 module.exports = { RaceControlService, DEFAULTS };

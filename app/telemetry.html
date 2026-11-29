@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>RaceControl telemetry</title>
+<style>
+  :root { --back: #16181b; --panel: #1f2226; --divider: #343a3e; --label: #a7afb4; --value: #f6f7f4; }
+  html, body { margin: 0; height: 100%; background: var(--back); color: var(--value); font: 13px "Segoe UI", sans-serif; overflow: hidden; }
+  #wrap { display: flex; height: 100%; }
+  #left { width: 250px; background: var(--panel); padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; }
+  .hd { color: var(--label); font-size: 11.5px; font-weight: 700; letter-spacing: .03em; margin-top: 4px; }
+  .list { background: var(--back); overflow: auto; padding: 4px; border-radius: 3px; }
+  #drivers { height: 250px; } #laps { flex: 1; min-height: 80px; }
+  .list label { display: block; padding: 2px 2px; white-space: nowrap; cursor: pointer; }
+  .list label:hover { background: #262a30; }
+  button, select { background: var(--divider); color: var(--value); border: 1px solid var(--divider); border-radius: 3px; padding: 4px 8px; font: inherit; }
+  select { width: 100%; background: var(--back); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  #graph { flex: 1; position: relative; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .muted { color: var(--label); font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <div class="hd">DRIVERS (tick to follow live)</div>
+    <div class="list" id="drivers"></div>
+    <label><input type="checkbox" id="live" checked> Show the lap they're on now (live)</label>
+    <div class="hd">LAPS (tick to lay over)</div>
+    <div class="list" id="laps"></div>
+    <div class="row"><button id="best" title="Tick each ticked driver's best lap">Best laps</button><button id="clear" title="Untick every lap">Clear laps</button></div>
+    <div class="muted">Time gained / lost against:</div>
+    <select id="ref"></select>
+    <div class="muted" id="note"></div>
+  </div>
+  <div id="graph"><canvas id="cv"></canvas></div>
+</div>
+<script>
+// RaceControl 2.0's telemetry window (TelemetryWindow.cs). Laps are recorded while RaceControl's custom qualifying runs, for every car
+// in it. Tick drivers: their lap running now draws live. Tick any of their timed laps (or Best laps) to lay them over each other.
+// Charts by distance round the lap: speed, throttle, brake, steering (steering wheel degrees) and the time gained / lost against the
+// reference lap. Hover for the values; scroll to zoom round the mouse, drag to slide, double-click for the whole lap.
+const RC = window.shl.rc;
+const C = { back: '#16181b', panel: '#1f2226', divider: '#343a3e', label: '#a7afb4', value: '#f6f7f4', grid: '#282d32', lime: '#defa40', gain: '#40e078', lose: '#ff383c' };
+const PALETTE = ['#defa40', '#40c4ff', '#ff8c32', '#e85cff', '#40e078', '#ffd640', '#ff608c', '#96a0ff', '#78f0e6', '#ffffff'];
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const fmt = (ms) => { if (!(ms > 0)) return '-'; const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(3); };
+const gapTxt = (ms) => (ms <= 0 ? '-' : '+') + (Math.abs(ms) / 1000).toFixed(3);
+let STATE = null, seenVersion = -1, steerRatio = 14;
+const tickedCars = new Set(), tickedLaps = new Set(), lapCache = new Map(), liveLaps = new Map(), colorOf = new Map(), alignedCache = new Map();
+let traces = [], refKey = '', cursor = -1, v0 = 0, v1 = 1, dragX = -1, dragV0 = 0;
+// ── a lap: samples by distance (TeleLap) ──
+function mkLap(o) { return { Car: o.car, No: o.no, Start: o.start, LapMs: o.lapMs || 0, S: o.S || [], Match: -1 }; }
+const lapLen = (l) => (l.S.length ? l.S[l.S.length - 1].D : 0), lapDone = (l) => l.LapMs > 0;
+function indexAt(l, d) { const S = l.S; let lo = 0, hi = S.length - 1; if (hi < 0 || d <= S[0].D) return 0; if (d >= S[hi].D) return hi; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].D <= d) lo = m; else hi = m; } return lo; }
+function at(l, d) {
+  const S = l.S; if (!S.length || d < 0 || (!lapDone(l) && d > lapLen(l))) return null;
+  const i = indexAt(l, d); if (i >= S.length - 1) return S[S.length - 1];
+  const a = S[i], b = S[i + 1], f = b.D > a.D ? Math.max(0, Math.min(1, (d - a.D) / (b.D - a.D))) : 0, L = (k) => a[k] + f * (b[k] - a[k]);
+  return { D: d, Ms: Math.round(a.Ms + f * (b.Ms - a.Ms)), Mph: L('Mph'), Thr: L('Thr'), Brk: L('Brk'), Steer: L('Steer'), X: L('X'), Y: L('Y'), Gear: f < 0.5 ? a.Gear : b.Gear };
+}
+function proj(a, b, p) { const sx = b.X - a.X, sy = b.Y - a.Y, l2 = sx * sx + sy * sy; return l2 < 1e-6 ? 0 : ((p.X - a.X) * sx + (p.Y - a.Y) * sy) / l2; }
+function align(lap, ref, from) {
+  if (!lap || !ref || lap === ref || ref.S.length < 2) return lap;
+  const R = ref.S, n = R.length, o = from && from.S.length <= lap.S.length ? from : { Car: lap.Car, No: lap.No, Start: lap.Start, LapMs: 0, S: [], Match: -1 };
+  o.LapMs = lap.LapMs;
+  let match = o.S.length === 0 ? -1 : o.Match;
+  const scale = lapLen(lap) > 0 && lapLen(ref) > 0 && lapDone(lap) ? lapLen(ref) / lapLen(lap) : 1;
+  for (let i = o.S.length; i < lap.S.length; i++) {
+    const q = Object.assign({}, lap.S[i]);
+    let lo, hi; if (match < 0) { lo = 0; hi = Math.max(1, Math.floor(n / 10)); } else { lo = Math.max(0, match - 8); hi = Math.min(n - 1, match + 150); }
+    let best = -1, bd = Infinity;
+    for (let j = lo; j <= hi; j++) { const dx = R[j].X - q.X, dy = R[j].Y - q.Y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; best = j; } }
+    let d;
+    if (best < 0 || bd > 2025) d = q.D * scale;
+    else { match = best; let j0 = best, j1 = best, f = 0; if (best + 1 < n) { const fa = proj(R[best], R[best + 1], q); if (fa >= 0) { j1 = best + 1; f = Math.min(1, fa); } } if (j0 === j1 && best > 0) { j0 = best - 1; f = Math.max(0, Math.min(1, proj(R[best - 1], R[best], q))); } d = R[j0].D + f * (R[j1].D - R[j0].D); }
+    if (o.S.length) d = Math.max(d, o.S[o.S.length - 1].D);
+    if (i === 0 && d > lapLen(ref) * 0.5) d = 0;
+    q.D = d; o.S.push(q);
+  }
+  o.Match = match; return o;
+}
+function delta(al, ref, d) { if (!al || !ref) return null; const a = at(al, d), r = at(ref, d); return a && r ? a.Ms - r.Ms : null; }
+// ── data from the RaceControl service ──
+const carOf = (c) => (STATE ? STATE.cars.find(x => x.car === c) : null);
+const nameOf = (c) => { const x = carOf(c); return x ? x.name : 'slot ' + c; };
+const lapKey = (car, no) => car + ':' + no;
+async function getLap(car, no) {
+  const k = lapKey(car, no);
+  if (lapCache.has(k)) return lapCache.get(k);
+  const r = await RC.teleLap(car, no);
+  if (!r) return null;
+  const l = mkLap(r); if (!r.live) lapCache.set(k, l);
+  return l;
+}
+async function pollState() {
+  try { STATE = await RC.teleState(); } catch (e) { $('note').textContent = 'RaceControl is not running.'; return; }
+  steerRatio = STATE.steerRatio || 14;
+  $('note').textContent = STATE.cars.length ? (STATE.qualifying ? 'Recording: qualifying is running.' : 'Not recording now: laps are recorded while RaceControl\'s qualifying runs.') : 'No laps yet: laps are recorded while RaceControl\'s custom qualifying runs, for every car in it.';
+  if (STATE.version !== seenVersion) { seenVersion = STATE.version; buildDrivers(); buildLaps(); await retrace(); }
+}
+async function pollLive() {
+  if (!$('live').checked || !STATE) return;
+  let changed = false;
+  for (const c of tickedCars) {
+    const car = carOf(c); if (!car || !car.live) { if (liveLaps.has(c)) { liveLaps.delete(c); changed = true; } continue; }
+    let l = liveLaps.get(c);
+    const from = l && l.No === car.live.no ? l.S.length : 0;
+    const r = await RC.teleLive(c, car.live.no, from);
+    if (!r || !r.live) { liveLaps.delete(c); changed = true; continue; }
+    if (!l || l.No !== r.no || r.from === 0) { l = mkLap({ car: c, no: r.no, start: r.start, S: [] }); liveLaps.set(c, l); alignedCache.delete('live' + c); }
+    if (r.S.length) { l.S.push(...r.S); changed = true; }
+  }
+  if (changed) { await retrace(true); }
+}
+function buildDrivers() {
+  const list = (STATE ? STATE.cars : []);
+  $('drivers').innerHTML = list.map(c => `<label><input type="checkbox" data-car="${c.car}" ${tickedCars.has(c.car) ? 'checked' : ''}> ${esc(c.name)}${c.laps.length ? `  (${c.laps.length} lap${c.laps.length === 1 ? '' : 's'})` : ''}</label>`).join('') || '<div class="muted">No cars yet.</div>';
+  for (const b of $('drivers').querySelectorAll('input')) b.onchange = async () => { const c = Number(b.dataset.car); if (b.checked) tickedCars.add(c); else tickedCars.delete(c); buildLaps(); await retrace(); };
+}
+function buildLaps() {
+  const rows = [];
+  for (const c of [...tickedCars].sort((a, b) => ((carOf(a) || {}).num || 0) - ((carOf(b) || {}).num || 0))) {
+    const car = carOf(c); if (!car) continue;
+    for (const l of car.laps.slice().reverse()) { const k = lapKey(c, l.no); rows.push(`<label><input type="checkbox" data-key="${k}" ${tickedLaps.has(k) ? 'checked' : ''}> ${esc(car.name)}   lap ${l.no}   ${fmt(l.lapMs)}${l.best ? '   BEST' : ''}</label>`); }
+  }
+  $('laps').innerHTML = rows.join('') || '<div class="muted">Tick a driver to see their laps.</div>';
+  for (const b of $('laps').querySelectorAll('input')) b.onchange = async () => { if (b.checked) tickedLaps.add(b.dataset.key); else tickedLaps.delete(b.dataset.key); await retrace(); };
+}
+async function retrace(liveOnly) {
+  const list = [];
+  if ($('live').checked) for (const c of tickedCars) { const l = liveLaps.get(c); if (l) list.push({ key: 'live' + c, lap: l, live: true, text: nameOf(c) + '  LIVE' }); }
+  if (STATE && !liveOnly) {
+    for (const car of STATE.cars) for (const l of car.laps) { const k = lapKey(car.car, l.no); if (tickedLaps.has(k) && tickedCars.has(car.car)) { const lap = await getLap(car.car, l.no); if (lap) list.push({ key: k, lap, live: false, text: car.name + '  lap ' + l.no }); } }
+  } else for (const t of traces) if (!t.live) list.push(t);
+  for (const t of list) { if (!colorOf.has(t.key)) { const used = new Set(colorOf.values()); let i = 0; while (used.has(i) && i < PALETTE.length) i++; colorOf.set(t.key, i); } t.color = PALETTE[colorOf.get(t.key) % PALETTE.length]; }
+  for (const k of [...colorOf.keys()]) if (!list.some(t => t.key === k)) colorOf.delete(k);
+  traces = list;
+  if (!liveOnly) {
+    const opts = [{ key: '', text: 'The fastest lap shown' }].concat(traces.filter(t => !t.live).map(t => ({ key: t.key, text: t.text + '  ' + fmt(t.lap.LapMs) })));
+    if (!opts.some(o => o.key === refKey)) refKey = '';
+    $('ref').innerHTML = opts.map(o => `<option value="${esc(o.key)}" ${o.key === refKey ? 'selected' : ''}>${esc(o.text)}</option>`).join('');
+  }
+  draw();
+}
+async function reference() {
+  const t = traces.find(x => x.key === refKey && !x.live); if (t) return t.lap;
+  const done = traces.filter(x => !x.live).sort((a, b) => a.lap.LapMs - b.lap.LapMs)[0]; if (done) return done.lap;
+  return null;
+}
+// ── drawing ──
+const PadL = 96, PadR = 24, MinSpan = 0.01;
+let plotW = 0, refNow = null, Lnow = 1;
+const cv = $('cv'), g = cv.getContext('2d');
+function frac(x) { if (plotW <= 0) return -1; const f = (x - PadL) / plotW; return f < 0 || f > 1 ? -1 : v0 + f * (v1 - v0); }
+function T(s, px, color, x, y, bold) { g.font = `${bold ? 'bold ' : ''}${px}px "Segoe UI", sans-serif`; g.fillStyle = color; g.textBaseline = 'top'; g.fillText(s, x, y); }
+function aligned(t, ref) {
+  if (!ref || t.lap === ref) return t.lap;
+  const c = alignedCache.get(t.key), from = c && c.ref === ref && !(c.al.S.length > t.lap.S.length) ? c.al : null;
+  const al = align(t.lap, ref, from); alignedCache.set(t.key, { ref, al }); return al;
+}
+function steerTxt(front) { const w = Math.round(front * steerRatio); return w === 0 ? '0°' : (w > 0 ? 'L ' : 'R ') + Math.abs(w) + '°'; }
+async function draw() {
+  const ref = await reference();
+  const dpr = window.devicePixelRatio || 1, W = $('graph').clientWidth, H = $('graph').clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = C.back; g.fillRect(0, 0, W, H);
+  plotW = Math.max(10, W - PadL - PadR);
+  const al = new Map(traces.map(t => [t, aligned(t, ref)]));
+  for (const k of [...alignedCache.keys()]) if (!traces.some(t => t.key === k)) alignedCache.delete(k);
+  const L = ref ? lapLen(ref) : Math.max(1, ...traces.map(t => lapLen(t.lap)), 1);
+  refNow = ref; Lnow = L;
+  let y = 10;
+  const rowH = 22;
+  if (!traces.length) { T('Tick drivers on the left: their lap running now draws live. Tick laps (or Best laps) to compare them.', 13, C.label, PadL, y, true); y += rowH; }
+  for (const t of traces) {
+    g.fillStyle = t.color; g.fillRect(PadL, y + 4, 14, 10);
+    T(t.text, 13, C.value, PadL + 22, y, true);
+    const time = t.live ? (t.lap.S.length ? fmt(t.lap.S[t.lap.S.length - 1].Ms) : '-') : fmt(t.lap.LapMs);
+    T(time, 13, t.live ? C.lime : C.value, PadL + 250, y, true);
+    if (ref && t.lap !== ref) { const a = al.get(t), atD = cursor >= 0 ? cursor * L : t.live ? lapLen(a) : L, d = delta(a, ref, atD); if (d !== null) T(gapTxt(d), 13, d <= 0 ? C.gain : C.lose, PadL + 340, y, true); }
+    else if (ref) T('REF', 13, C.label, PadL + 340, y, true);
+    const v = cursor >= 0 ? at(al.get(t), cursor * L) : null;
+    if (v) T(`${Math.round(v.Mph)} mph   gear ${v.Gear > 0 ? v.Gear : 'N'}   throttle ${Math.round(v.Thr * 100)}%   brake ${Math.round(v.Brk * 100)}%   steering ${steerTxt(v.Steer)}   ${fmt(v.Ms)}`, 12, C.label, PadL + 430, y + 1);
+    y += rowH;
+  }
+  y += 8;
+  const legendBottom = y, bottom = H - 34, avail = bottom - y;
+  if (avail < 120) return;
+  const rows = [['SPEED', 'mph', 0.25], ['THROTTLE', '%', 0.15], ['BRAKE', '%', 0.15], ['STEERING', 'wheel °', 0.22], ['TIME +/-', 's', 0.23]];
+  const gap = 8, total = avail - gap * (rows.length - 1);
+  let vmax = 40; for (const t of traces) for (const s of t.lap.S) vmax = Math.max(vmax, s.Mph); vmax = Math.ceil(vmax / 20) * 20;
+  let smax = 30; for (const t of traces) for (const s of t.lap.S) smax = Math.max(smax, Math.abs(s.Steer * steerRatio)); smax = Math.ceil(smax / 15) * 15;
+  const n = Math.floor(plotW), deltas = new Map(); let dmax = 0.2;
+  if (ref) for (const t of traces) { if (t.lap === ref) continue; const arr = new Float64Array(n + 1); for (let i = 0; i <= n; i++) { const d = delta(al.get(t), ref, (v0 + i / n * (v1 - v0)) * L); arr[i] = d === null ? NaN : d / 1000; if (!Number.isNaN(arr[i])) dmax = Math.max(dmax, Math.abs(arr[i])); } deltas.set(t, arr); }
+  dmax = Math.ceil(dmax * 10) / 10;
+  const axis = (bx, by, bh, lo, hi, dec) => { g.font = '11px "Segoe UI", sans-serif'; g.fillStyle = C.label; g.textBaseline = 'top'; const a = hi.toFixed(dec), b = lo.toFixed(dec); g.fillText(a, bx - 6 - g.measureText(a).width, by); g.fillText(b, bx - 6 - g.measureText(b).width, by + bh - 14); };
+  const plot = (t, lap, box, fn, width) => {
+    if (lap.S.length < 2) return; const pts = [];
+    for (let i = 0; i <= box.w; i++) { const s = at(lap, (v0 + i / box.w * (v1 - v0)) * L); if (!s) { if (pts.length) break; continue; } pts.push([box.x + i, box.y + box.h - 3 - (box.h - 6) * Math.max(-0.02, Math.min(1.02, fn(s)))]); }
+    stroke(pts, t.color, width);
+  };
+  const stroke = (pts, color, w) => { if (pts.length < 2) return; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts) g.lineTo(p[0], p[1]); g.strokeStyle = color; g.lineWidth = w; g.lineJoin = 'round'; g.stroke(); };
+  const mid = (box) => { g.strokeStyle = C.divider; g.lineWidth = 1; g.beginPath(); g.moveTo(box.x, box.y + box.h / 2); g.lineTo(box.x + box.w, box.y + box.h / 2); g.stroke(); };
+  for (let r = 0; r < rows.length; r++) {
+    const h = total * rows[r][2], box = { x: PadL, y, w: plotW, h };
+    g.fillStyle = C.panel; g.fillRect(box.x, box.y, box.w, box.h);
+    T(rows[r][0], 11.5, C.label, 8, y + 2, true); T(rows[r][1], 11, C.label, 8, y + 18);
+    g.strokeStyle = C.grid; g.lineWidth = 1; for (let q = 1; q < 4; q++) { g.beginPath(); g.moveTo(PadL + plotW * q / 4, y); g.lineTo(PadL + plotW * q / 4, y + h); g.stroke(); }
+    if (r === 0) axis(box.x, y, h, 0, vmax, 0); if (r === 1 || r === 2) axis(box.x, y, h, 0, 100, 0); if (r === 3) axis(box.x, y, h, -smax, smax, 0); if (r === 4) axis(box.x, y, h, -dmax, dmax, 1);
+    g.save(); g.beginPath(); g.rect(box.x, box.y, box.w, box.h); g.clip();
+    if (r === 0) for (const t of traces) plot(t, al.get(t), box, s => s.Mph / vmax, 2);
+    if (r === 1) for (const t of traces) plot(t, al.get(t), box, s => s.Thr, 1.8);
+    if (r === 2) for (const t of traces) plot(t, al.get(t), box, s => s.Brk, 1.8);
+    if (r === 3) { mid(box); for (const t of traces) plot(t, al.get(t), box, s => 0.5 + s.Steer * steerRatio / smax / 2, 1.6); }
+    if (r === 4) {
+      mid(box);
+      if (!ref) T('Needs a finished lap to measure against', 11, C.label, PadL + 8, y + 6);
+      else {
+        T('faster', 11, C.gain, PadL + plotW - 44, y + h - 16); T('slower', 11, C.lose, PadL + plotW - 44, y + 3);
+        for (const [t, arr] of deltas) { let pts = []; for (let i = 0; i <= n; i++) { if (Number.isNaN(arr[i])) { stroke(pts, t.color, 2); pts = []; continue; } pts.push([PadL + i, y + h / 2 - arr[i] / dmax * (h / 2 - 4)]); } stroke(pts, t.color, 2); }
+      }
+    }
+    g.restore();
+    y += h + gap;
+  }
+  const fine = v1 - v0 < 0.2;
+  g.font = '11px "Segoe UI", sans-serif';
+  for (let q = 0; q <= 4; q++) { const fq = v0 + (v1 - v0) * q / 4, s = (fq * 100).toFixed(fine ? 1 : 0) + '%' + (L > 100 ? '  ' + (L * fq / 1609.344).toFixed(fine ? 3 : 2) + ' mi' : ''), w = g.measureText(s).width; T(s, 11, C.label, Math.max(PadL, Math.min(PadL + plotW - w, PadL + plotW * q / 4 - w / 2)), bottom + 6); }
+  T('LAP DISTANCE', 11.5, C.label, 8, bottom + 6, true);
+  if (v1 - v0 < 0.999) T('ZOOM ' + (1 / (v1 - v0)).toFixed(1) + 'x', 11.5, C.lime, 8, bottom + 20, true);
+  if (cursor >= 0) { const x = PadL + (cursor - v0) / (v1 - v0) * plotW; g.setLineDash([5, 4]); g.strokeStyle = 'rgba(246,247,244,.63)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, legendBottom); g.lineTo(x, bottom); g.stroke(); g.setLineDash([]); }
+}
+// ── mouse ──
+cv.addEventListener('mousemove', (e) => {
+  const x = e.offsetX;
+  if ((e.buttons & 1) && dragX >= 0 && plotW > 0) { const span = v1 - v0; let nv0 = dragV0 - (x - dragX) / plotW * span; nv0 = Math.max(0, Math.min(1 - span, nv0)); if (nv0 !== v0) { v0 = nv0; v1 = nv0 + span; } }
+  cursor = frac(x); draw();
+});
+cv.addEventListener('mouseleave', () => { cursor = -1; dragX = -1; draw(); });
+cv.addEventListener('mousedown', (e) => { if (e.button === 0) { dragX = e.offsetX; dragV0 = v0; } });
+window.addEventListener('mouseup', () => { dragX = -1; });
+cv.addEventListener('dblclick', (e) => { v0 = 0; v1 = 1; cursor = frac(e.offsetX); draw(); });
+cv.addEventListener('wheel', (e) => {
+  if (plotW <= 0) return; e.preventDefault();
+  const atX = Math.max(0, Math.min(1, (e.offsetX - PadL) / plotW)), pivot = v0 + atX * (v1 - v0);
+  let span = (v1 - v0) * Math.pow(0.8, -e.deltaY / 120); span = Math.max(MinSpan, Math.min(1, span));
+  const nv0 = Math.max(0, Math.min(1 - span, pivot - atX * span)); v0 = nv0; v1 = nv0 + span; cursor = frac(e.offsetX); draw();
+}, { passive: false });
+window.addEventListener('resize', draw);
+$('live').onchange = async () => { if (!$('live').checked) liveLaps.clear(); await retrace(); };
+$('ref').onchange = () => { refKey = $('ref').value; draw(); };
+$('best').onclick = async () => { for (const c of tickedCars) { const car = carOf(c); const b = car && car.laps.find(l => l.best); if (b) tickedLaps.add(lapKey(c, b.no)); } buildLaps(); await retrace(); };
+$('clear').onclick = async () => { tickedLaps.clear(); buildLaps(); await retrace(); };
+pollState(); setInterval(pollState, 1000); setInterval(pollLive, 200);
+</script>
+</body>
+</html>

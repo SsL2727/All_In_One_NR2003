@@ -12,6 +12,8 @@ const ext = require('./extmods');
 const schedule = require('./schedule');
 const { RaceControlService } = require('./racecontrol');
 const { QualBoxWindow } = require('./qualboxwindow');
+const { TeleStripWindow } = require('./telestripwindow');   // RaceControl 2.0's in-game telemetry strip
+let teleStripWin = null, telemetryWindow = null;
 const { PlayerOverlayWindow } = require('./playeroverlaywindow');
 const { RadioVoiceWindow } = require('./aimod/voicewindow');
 const { RcGfxWindow } = require('./rcgfxwindow');
@@ -3813,6 +3815,13 @@ function startRaceControl() {
       saveLayout: (l) => raceControl.setConfig({ QualBox: l }),
     });
     qualBoxWin.start();
+    // RaceControl 2.0's telemetry strip over the game
+    teleStripWin = new TeleStripWindow({
+      BrowserWindow, screen, ipcMain, getService: () => raceControl, log: (m) => console.log(m),
+      getGraphicsDisplay: configuredGraphicsDisplay,
+      saveLayout: (l) => raceControl.setConfig({ TeleStrip: l }),
+    });
+    teleStripWin.start();
     // the player's banner, ready card and the broadcast panel (RaceControl 1.2.0)
     playerOverlayWin = new PlayerOverlayWindow({ BrowserWindow, screen, ipcMain, getService: () => raceControl, getGraphicsDisplay: configuredGraphicsDisplay, log: (m) => console.log(m) });
     playerOverlayWin.start();
@@ -3881,6 +3890,17 @@ ipcMain.handle('qual-place-box', () => {
   else if (qualBoxWin) qualBoxWin.place();
   return true;
 });
+ipcMain.handle('rc:place-strip', () => { if (teleStripWin) teleStripWin.place(); return true; });
+// RaceControl 2.0's telemetry window: SMT style traces of the laps recorded in RaceControl's qualifying
+function openTelemetryWindow() {
+  if (telemetryWindow && !telemetryWindow.isDestroyed()) { if (telemetryWindow.isMinimized()) telemetryWindow.restore(); telemetryWindow.focus(); return; }
+  telemetryWindow = new BrowserWindow({ width: 1280, height: 800, minWidth: 900, minHeight: 560, title: 'RaceControl telemetry', backgroundColor: '#16181b',
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'preload.js'), webSecurity: false } });
+  telemetryWindow.setMenuBarVisibility(false);
+  telemetryWindow.loadFile('telemetry.html');
+  telemetryWindow.on('closed', () => { telemetryWindow = null; });
+}
+ipcMain.handle('open-telemetry-window', () => { openTelemetryWindow(); return true; });
 ipcMain.handle('qual-place-banner', () => { if (playerOverlayWin) playerOverlayWin.place('banner'); return true; });
 
 // AIMOD v2.2 pit strategy, crew chief brain and driver behavior, built in (runs AIMOD's modules on All In One NR2003's Python VM)
@@ -4566,6 +4586,24 @@ ipcMain.handle('track-settings:load', (_e, name) => trackSettings.load(name));
 ipcMain.handle('track-settings:remove', (_e, name) => trackSettings.remove(name));
 ipcMain.handle('track-settings:copy', (_e, from, to) => trackSettings.copy(from, to));
 ipcMain.handle('track-settings:set', (_e, p) => trackSettings.set(p));
+// AIMOD 2.2's sound sets (aimod/soundsets.js): per-series loose NR2003 sounds, staged into <game>\sound while NR2003 is closed
+const soundSets = (() => { const { SoundSetManager } = require('./aimod/soundsets'); const m = new SoundSetManager(path.join(USER_DATA, 'aimod'), () => isNR2003Running()); m.onLog = (t) => console.log('[sound sets] ' + t); return m; })();
+const soundGameDir = () => { const d = config.nr2003_exe ? path.dirname(config.nr2003_exe) : ''; return d && fs.existsSync(path.join(d, 'sound')) ? d : ''; };
+const soundSeries = () => { const d = soundGameDir(); if (!d) return []; try { return fs.readdirSync(path.join(d, 'series')).filter(n => { try { return fs.statSync(path.join(d, 'series', n)).isDirectory(); } catch (e) { return false; } }).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())); } catch (e) { return []; } };
+const soundMap = () => { if (!config.aimodSounds || typeof config.aimodSounds !== 'object') config.aimodSounds = {}; if (!config.aimodSounds.byMod || typeof config.aimodSounds.byMod !== 'object') config.aimodSounds.byMod = {}; return config.aimodSounds.byMod; };
+const soundState = (message, ok = true) => { const g = soundGameDir(); let st = null; try { st = g ? soundSets.status(g) : null; } catch (e) { st = null; }
+  return { ok, message: message || '', gameDir: g, series: soundSeries(), sets: soundSets.names(), byMod: Object.assign({}, soundMap()), active: st ? st.active : '', written: st ? st.written.length : 0, running: isNR2003Running(), folder: soundSets.userRoot }; };
+const soundTry = (fn) => { try { return soundState(fn()); } catch (e) { return soundState(e.message, false); } };
+ipcMain.handle('aimod-sounds:state', () => soundState());
+ipcMain.handle('aimod-sounds:map', (_e, series, set) => { const m = soundMap(); if (!series) return soundState('Pick a series first.', false); m[series] = set || 'Original sounds'; saveConfig(); return soundState('Saved for ' + series + '. Press Apply (NR2003 closed) to stage it.'); });
+ipcMain.handle('aimod-sounds:import', async (e, name) => {
+  const pick = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Choose a folder of your own WAV files for a new sound set', properties: ['openDirectory'] });
+  if (pick.canceled || !pick.filePaths || !pick.filePaths[0]) return soundState('Not imported.');
+  return soundTry(() => { const r = soundSets.importFolder(pick.filePaths[0], name || ''); return `Added sound set '${r.name}'.` + (r.warnings.length ? ' ' + r.warnings.join('; ') : ''); });
+});
+ipcMain.handle('aimod-sounds:apply', (_e, series) => { const g = soundGameDir(); if (!g) return soundState("NR2003's sound folder was not found.", false); return soundTry(() => soundSets.apply(g, soundMap()[series] || 'Original sounds')); });
+ipcMain.handle('aimod-sounds:restore', () => { const g = soundGameDir(); if (!g) return soundState("NR2003's sound folder was not found.", false); return soundTry(() => soundSets.restore(g)); });
+ipcMain.handle('aimod-sounds:open-folder', () => { try { fs.mkdirSync(soundSets.userRoot, { recursive: true }); shell.openPath(soundSets.userRoot); } catch (e) { /* ignore */ } return true; });
 // a track's saved settings to a file to share, and a shared file back in
 ipcMain.handle('track-settings:export', async (e, name) => {
   const r = trackSettings.exportSet(name);
@@ -4653,25 +4691,6 @@ const aieControl = new AieControl({
   log: (t) => { console.log(t); try { fs.appendFileSync(path.join(USER_DATA, 'aie.log'), new Date().toISOString() + ' ' + t + '\n'); } catch (e) { /* optional diagnostic log */ } },
 });
 setInterval(() => { try { aieControl.tick(); } catch (e) { console.log('[aie control] ' + e.message); } }, 1000);
-// AI Enhanced's INI Files and Race tabs, edited and run in All In One NR2003 (aie/tweaks.js)
-const { AieTweaks } = require('./aie/tweaks');
-const aiePresetIni = (id) => {
-  try { const e = aie && aie.presets && aie.presets.get(id); if (!e) return null; const s = require('./aie/presets').summarize(e.preset); return { name: e.name, ini: s.iniSettings || {} }; } catch (err) { return null; }
-};
-const aieTweaks = new AieTweaks({
-  mem: new Win32Memory(() => gameExe.names(config), () => config.nr2003_exe || ''),
-  getConfig: () => config, saveConfig: () => saveConfig(), presetIni: aiePresetIni,
-  engineOwnsIni: () => (config.aie && config.aie.enabled && config.aie.dryRun === false ? "The built-in AI Enhanced engine is on, and its own INI tab writes these values." : ''),
-  log: (t) => { console.log(t); try { fs.appendFileSync(path.join(USER_DATA, 'aie.log'), new Date().toISOString() + ' ' + t + '\n'); } catch (e) { /* optional diagnostic log */ } },
-});
-setInterval(() => { try { aieTweaks.tick(); } catch (e) { console.log('[aie ini/race] ' + e.message); } }, 1000);
-ipcMain.handle('aie-tweaks:state', () => {
-  let presets = [];
-  try { presets = aie && aie.presets ? aie.presets.all().map(p => ({ id: p.id, name: p.name, ini: Object.keys((aiePresetIni(p.id) || {}).ini || {}).length })) : []; } catch (e) { presets = []; }
-  return Object.assign(aieTweaks.status(), { params: aieTweaks.list(), presets });
-});
-ipcMain.handle('aie-tweaks:set', (_e, p) => { const r = aieTweaks.set(p); try { aieTweaks.tick(); } catch (e) { /* the next tick */ } return r; });
-ipcMain.handle('aie-tweaks:check-ini', (_e, text) => require('./aie/tweaks').parseIni(text));
 ipcMain.handle('aie-control:state', () => Object.assign(aieControl.state(), { onStart: !!(config.aieLaunch && config.aieLaunch.onStart), running: aieRunning() }));
 ipcMain.handle('aie-control:set', (_e, p) => { const r = aieControl.set(p); try { aieControl.tick(); } catch (e) { /* the next tick */ } return Object.assign(r, { onStart: !!(config.aieLaunch && config.aieLaunch.onStart), running: aieRunning() }); });
 ipcMain.handle('aie-control:clean-track', () => aieControl.cleanTrack());
@@ -5069,7 +5088,6 @@ ipcMain.handle('background:set', (e, patch) => {
 });
 
 app.on('before-quit', () => {
-  try { aieTweaks?.stop(); } catch (e) { /* ignore */ }            // the game's own INI values back
   try { rowTargets?.stop(); } catch (e) { /* ignore */ }          // RaceLab's own row targets back
   try { if (backgroundPoll) clearInterval(backgroundPoll); background?.stop(); backgroundMem?.detach(); } catch (e) { /* ignore */ }
   try { windTunnelControl?.stop(); } catch (e) { /* ignore */ }
@@ -5077,6 +5095,7 @@ app.on('before-quit', () => {
   try { aiService?.stop(); } catch(e) {}      // restores every NR2003 patch
   try { stageFeed?.stop(); } catch(e) {}
   try { qualBoxWin?.stop(); } catch(e) {}
+  try { teleStripWin?.stop(); } catch(e) {}
   try { playerOverlayWin?.stop(); } catch(e) {}
   try { radioVoice?.stop(); } catch(e) {}
   try { rcGfxWin?.stop(); } catch(e) {}

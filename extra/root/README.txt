@@ -149,29 +149,34 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     count, and race_control.log says when a black-flagged car is out.
     Qualifying control: practice-order timing, keeping or re-applying saved
     results, and merging cars into the field.
+    Telemetry (RaceControl 2.0, Qualifying page):
+    - The AI's in-car steering wheel and arms follow their real steering
+      (on by default; a small change in NR2003's memory, put back when it
+      is switched off).
+    - A strip over the game: the car's throttle and brake over the last
+      few seconds and a steering wheel that turns with it (the car on
+      the timing box in qualifying, the car on TV otherwise). The AI have
+      no brake value, so the brake is worked out from how hard the car
+      slows with the throttle off.
+    - A telemetry window: speed, throttle, brake, steering and the time
+      gained or lost round the lap, for any laps recorded in qualifying,
+      lined up by where on track each car was.
 
   AIMOD & AI TWEAKS (AIMOD 2.2)
     AI pit strategy: crew chief decisions, fuel and tire calls, driver plans,
     racing intensity and rivals, a scanner radio with subtitles, and the pit
     board. AI Editing tweaks adjust AI driver values.
+    Sound sets (AIMOD 2.2, Setup tab): a folder of loose WAV files per
+    series, copied into NR2003's sound folder while the game is closed.
+    Every file is checked first (16-bit, 22050 Hz, the game's channel
+    count), the game's own loose sounds are kept once in
+    sound\_stock_backup, only files AIMOD wrote are ever replaced, and
+    "Put the original sounds back" undoes it.
 
   AI ENHANCED
     All In One NR2003 can run the original AI Enhanced for you: every
     special mode, its options, track grip and rubber are set on the AI
     Enhanced page and AI Enhanced's own window stays hidden (section 8).
-    Since 1.0.51 AI Enhanced's INI Files and Race tabs are on that page
-    too, run by All In One NR2003 with or without AI Enhanced:
-    - INI tweaks: any of the 143 papy_ai.ini values NR2003 keeps in
-      memory, held while NR2003 runs (written again if the game reloads
-      its file). Empty a value to give it back; clearing them, or
-      closing NR2003 or All In One NR2003, puts the game's own back.
-    - Race (lap triggers): on a lap, between laps, at or between a % of
-      the race, at or between laps to go, at each yellow or at each
-      restart, a trigger puts INI values on top of the tweaks for the
-      rest of the race: an AI Enhanced preset's INI values, values you
-      type (one per line, name = value), or both. The race's end brings
-      the tweaks alone back. Both stand aside while the built-in AI
-      Enhanced engine is switched on, which writes the same values.
     The Lap File Editor was removed in 1.0.51 (it did not work).
 
   TRACK SETTINGS (main page card)
@@ -275,6 +280,13 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     pack of the whole race plays. Both only show what is still on
     NR2003's replay tape: about 20 minutes with the game's default
     replay memory.
+    Director view (in a browser, from RaceVision's page): the track map,
+    the car on air, the field and the decision timeline, plus RaceVision
+    2.0's panels: Drivers and Cameras (click one to put it on air),
+    Up next (line drivers and cameras up, take them by hand or every
+    few seconds), Replays (wrecks, highlights and cautions to replay)
+    and Playback (NR2003's replay tape). Each panel folds shut from its
+    title.
 
   LAYOUT EDITOR
     Arrange and style the overlays. Layouts can be saved and switched.
@@ -611,7 +623,8 @@ You need your own installed copy of NASCAR Racing 2003 Season.
   RACECONTROL  -  by Jonathon Thomas
     The race control engine: cautions, the pace car, pace laps, wave-arounds,
     the one-to-go wave, the caution line order, start pacing and the track
-    map. MIT license.  https://github.com/NR2003-JT/RaceControl
+    map, and the telemetry (strip, window, in-car wheel) with its steering
+    wheel images. MIT license.  https://github.com/NR2003-JT/RaceControl
 
   QUALCONTROL  -  by Jonathon Thomas
     Qualifying control: practice-order timing, saved and re-applied results,
@@ -627,7 +640,7 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     - Adolfo Delgado: the original AIMOD (v1.0.4), with its memory map, pit
       takeover and strategy logic.
     - Jonathon Thomas: AIMOD v2, including the 2.2 features in this build
-      (results, radio, racing intensity, rivals).
+      (results, radio, racing intensity, rivals, sound sets).
     MIT license.  https://github.com/NR2003-JT/AIMOD
 
   AI ENHANCED  -  by NR2003_Ryan
