@@ -1,6 +1,6 @@
 // RaceVision 2.0 highlights besides crashes (racevision_highlights.cpp), few and far between:
 //   multi    one car by multi_pass_cars cars or more in ONE corner or ONE straight (superspeedways: last lap only)
-//   pass     a last-lap pass for a podium position
+//   pass     a last-lap pass for a podium position; and (All In One NR2003, highlight_lead) any green-flag pass for the lead
 //   bump     a bump and run: the nose of the car behind on the tail of the one ahead (front / rear damage), then by it within
 //            bump_run_window s, no crash
 //   finish   the winner crossing the line, and the runner-up when it is close
@@ -223,6 +223,7 @@ class Highlights {
       const b = Number(S.highlight_bump) && o.pos > 0 && o.pos <= S.bump_run_depth ? this._bumpBefore(o) : null;
       if (b) { b.used = true; this._add(log, 'bump', o.by, o.of, Math.min(o.t, b.peakAt >= 0 ? b.peakAt : b.start), o.t, 3 + posBonus(o.pos), forPos('BUMP AND RUN', o.pos), o.lap, o.lastLap); }
       else if (o.lastLap && o.pos > 0 && o.pos <= 3) this._add(log, 'pass', o.by, o.of, o.t, o.t, 5 + posBonus(o.pos), 'LAST LAP: ' + forPos('PASS', o.pos), o.lap, true);
+      else if (Number(S.highlight_lead) && o.pos === 1) this._add(log, 'pass', o.by, o.of, o.t, o.t, 3 + posBonus(1), forPos('PASS', 1), o.lap, false);
     }
   }
 

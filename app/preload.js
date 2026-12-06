@@ -12,12 +12,24 @@ contextBridge.exposeInMainWorld('shl', {
   setStageRacingEnabled:   (on)    => ipcRenderer.invoke('set-stage-racing-enabled', on),
   openStageRaceWindow:     ()      => ipcRenderer.invoke('open-stage-race-window'),
   openSeasonWindow:        ()      => ipcRenderer.invoke('open-season-window'),
+  openCrewTabletWindow:     ()      => ipcRenderer.invoke('open-crewtablet-window'),
   openAiWindow:            ()      => ipcRenderer.invoke('open-ai-window'),
   openAimodWindow:         ()      => ipcRenderer.invoke('open-aimod-window'),
-  openRaceLabWindow:       ()      => ipcRenderer.invoke('open-racelab-window'),
+  openRaceLabWindow:       (only)  => ipcRenderer.invoke('open-racelab-window', only),
   openAiOwnershipWindow:   ()      => ipcRenderer.invoke('open-ai-ownership-window'),
   openSuperspeedwayWindow: ()      => ipcRenderer.invoke('open-superspeedway-window'),
   openTrackSettingsWindow: ()      => ipcRenderer.invoke('open-track-settings-window'),
+  openDynamicTrackWindow: ()       => ipcRenderer.invoke('open-dynamic-track-window'),
+  dynamicTrack: {
+    state: () => ipcRenderer.invoke('dynamic-track:state'),
+    chooseSource: () => ipcRenderer.invoke('dynamic-track:choose-source'),
+    setSettings: (p) => ipcRenderer.invoke('dynamic-track:set-settings', p),
+    setEnabled: (on) => ipcRenderer.invoke('dynamic-track:set-enabled', on),
+    patch: (p) => ipcRenderer.invoke('dynamic-track:patch', p),
+    restore: () => ipcRenderer.invoke('dynamic-track:restore'),
+    setDiagnostics: (on) => ipcRenderer.invoke('dynamic-track:set-diagnostics', on),
+    openFolder: () => ipcRenderer.invoke('dynamic-track:open-folder'),
+  },
   trackSettings: {
     state: () => ipcRenderer.invoke('track-settings:state'),
     save: (name) => ipcRenderer.invoke('track-settings:save', name),
@@ -37,11 +49,14 @@ contextBridge.exposeInMainWorld('shl', {
     set: (p) => ipcRenderer.invoke('ai-ownership:set', p),
     setLanes: (level) => ipcRenderer.invoke('ai-ownership:set-lanes', level),
     setPassingAggression: (level) => ipcRenderer.invoke('ai-ownership:set-passing-aggression', level),
+    setPassingMobility: (level) => ipcRenderer.invoke('ai-ownership:set-passing-mobility', level),
+    setFormationTargets: (targets) => ipcRenderer.invoke('ai-ownership:set-formation-targets', targets),
     setFinalLap: (on) => ipcRenderer.invoke('racelab:set-final-lap-aggression', on),
     setQuickRows: (p) => ipcRenderer.invoke('ai-ownership:set-quick-rows', p),
     setRowTargets: (p) => ipcRenderer.invoke('ai-ownership:set-row-targets', p),
     setFinalLapLaps: (n) => ipcRenderer.invoke('racelab:set-final-lap-laps', n),
     setRowFollow: (p) => ipcRenderer.invoke('ai-ownership:set-row-follow', p),
+    setNativePass: (p) => ipcRenderer.invoke('ai-ownership:set-native-pass', p),
     setProtected: (on) => ipcRenderer.invoke('ai-ownership:set-protected', on),
   },
   // RaceLab (NR2003 Race Lab beta) as a companion: its settings, the EXE check, assets, its own launcher (app/racelab)
@@ -49,6 +64,22 @@ contextBridge.exposeInMainWorld('shl', {
     state: () => ipcRenderer.invoke('rubber:state'), install: (confirmed) => ipcRenderer.invoke('rubber:install', confirmed),
     enable: (on) => ipcRenderer.invoke('rubber:enable', on), restore: (name) => ipcRenderer.invoke('rubber:restore', name),
     openWindow: () => ipcRenderer.invoke('open-rubber-window'),
+  },
+  modSites: {
+    list: () => ipcRenderer.invoke('mod-sites:list'), open: (id) => ipcRenderer.invoke('mod-sites:open', id),
+    openWindow: () => ipcRenderer.invoke('open-modsites-window'),
+  },
+  pitAssist: {
+    state: () => ipcRenderer.invoke('pitassist:state'), set: (patch) => ipcRenderer.invoke('pitassist:set', patch),
+    resetTimes: (emptyLog) => ipcRenderer.invoke('pitassist:reset-times', emptyLog), openLog: () => ipcRenderer.invoke('pitassist:open-log'),
+    openWindow: () => ipcRenderer.invoke('open-pitassist-window'),
+    onChanged: (cb) => { const h = (e, st) => cb(st); ipcRenderer.on('pitassist:changed', h); return () => ipcRenderer.removeListener('pitassist:changed', h); },
+  },
+  haptics: {
+    state: () => ipcRenderer.invoke('haptics:state'), set: (patch) => ipcRenderer.invoke('haptics:set', patch),
+    test: (which) => ipcRenderer.invoke('haptics:test', which), devices: () => ipcRenderer.invoke('haptics:devices'),
+    importSimHub: () => ipcRenderer.invoke('haptics:import-simhub'), openWindow: () => ipcRenderer.invoke('open-haptics-window'),
+    onChanged: (cb) => { const h = (e, st) => cb(st); ipcRenderer.on('haptics:changed', h); return () => ipcRenderer.removeListener('haptics:changed', h); },
   },
   drawCall: {
     state: () => ipcRenderer.invoke('drawcall:state'), set: (on) => ipcRenderer.invoke('drawcall:set', on),
@@ -98,6 +129,12 @@ contextBridge.exposeInMainWorld('shl', {
     savePreset: (n) => ipcRenderer.invoke('aie:save-preset', n), restoreBuiltins: () => ipcRenderer.invoke('aie:restore-builtins'),
     saveTriggers: (deep = true) => ipcRenderer.invoke('aie:triggers-save', deep), loadTriggers: () => ipcRenderer.invoke('aie:triggers-load'), chooseTriggerFolder: () => ipcRenderer.invoke('aie:triggers-folder'),
     launchGet: () => ipcRenderer.invoke('aie-launch:get'), launchSet: (on) => ipcRenderer.invoke('aie-launch:set', on),
+    // the built-in engine (1.0.71): the lap file editor (with the track's walls) and the engine choice
+    openEditor: () => ipcRenderer.invoke('open-aie-editor'),
+    editorState: (folder) => ipcRenderer.invoke('aie:editor-state', folder), editorApply: (edit) => ipcRenderer.invoke('aie:editor-apply', edit), editorForget: () => ipcRenderer.invoke('aie:editor-forget'),editorRubber: () => ipcRenderer.invoke('aie:editor-rubber'),
+    editorLoadLine: (n) => ipcRenderer.invoke('aie:editor-load-line', n), editorSaveLine: (n) => ipcRenderer.invoke('aie:editor-save-line', n), editorTracks: () => ipcRenderer.invoke('aie:editor-tracks'),
+    engineGet: () => ipcRenderer.invoke('aie-engine:get'), engineSet: (e) => ipcRenderer.invoke('aie-engine:set', e),
+    openProgramPage: () => ipcRenderer.invoke('open-aie-program-window'),
     control: {
       state: () => ipcRenderer.invoke('aie-control:state'), set: (p) => ipcRenderer.invoke('aie-control:set', p),
       cleanTrack: () => ipcRenderer.invoke('aie-control:clean-track'), launch: () => ipcRenderer.invoke('aie-control:launch'),
@@ -265,6 +302,11 @@ contextBridge.exposeInMainWorld('shl', {
     arm:             (on)   => ipcRenderer.invoke('season:arm', on),
     rivalRemove:     (o)    => ipcRenderer.invoke('season:rival-remove', o),
     rivalsClear:     (id)   => ipcRenderer.invoke('season:rivals-clear', id),
+    setRelations:    (o)    => ipcRenderer.invoke('season:set-relations', o),     // { id?, system: 'racelab' | 'aimod' }
+    setIntensity:    (o)    => ipcRenderer.invoke('season:set-intensity', o),     // { on: true | false } (AIMOD racing intensity, with either system)
+    relationsInfo:   (id)   => ipcRenderer.invoke('season:relations-info', id),
+    relationsSeed:   (id)   => ipcRenderer.invoke('season:relations-seed', id),
+    relationsClear:  (id)   => ipcRenderer.invoke('season:relations-clear', id),
     calTracks:       ()     => ipcRenderer.invoke('season:cal-tracks'),
     calReferences:   ()     => ipcRenderer.invoke('season:cal-references'),
     calBuild:        (o)    => ipcRenderer.invoke('season:cal-build', o),
@@ -276,6 +318,11 @@ contextBridge.exposeInMainWorld('shl', {
     calImport:       (o)    => ipcRenderer.invoke('season:cal-import', o),
     setupNext:       (d)    => ipcRenderer.invoke('season:setup-next', d),
     career:          ()     => ipcRenderer.invoke('season:career'),
+    // NR Career UI: export { id, driver, year }, import opens a file dialog
+    careeruiExportIni:  (o)    => ipcRenderer.invoke('season:careerui-export-ini', o),
+    careeruiExportJson: (o)    => ipcRenderer.invoke('season:careerui-export-json', o),
+    careeruiImportIni:  ()     => ipcRenderer.invoke('season:careerui-import-ini'),
+    careeruiImportJson: ()     => ipcRenderer.invoke('season:careerui-import-json'),
     headToHead:      (o)    => ipcRenderer.invoke('season:head-to-head', o),
     aliases:         ()     => ipcRenderer.invoke('season:aliases'),
     aliasSet:        (o)    => ipcRenderer.invoke('season:alias-set', o),
@@ -444,4 +491,11 @@ contextBridge.exposeInMainWorld('shl', {
   onEditModeStatus: (cb) => ipcRenderer.on('edit-mode-status', (e, v) => cb(v)),
   onError:          (cb) => ipcRenderer.on('error',            (e, v) => cb(v)),
   onCountdown:      (cb) => ipcRenderer.on('launch-countdown', (e, v) => cb(v)),
+  // NR2003 Crew Tablet (app/crewtablet)
+  crewtablet: {
+    status: () => ipcRenderer.invoke('crewtablet:status'), install: () => ipcRenderer.invoke('crewtablet:install'),
+    enable: (on) => ipcRenderer.invoke('crewtablet:enable', on), uninstall: () => ipcRenderer.invoke('crewtablet:uninstall'),
+    getSettings: () => ipcRenderer.invoke('crewtablet:get-settings'), setSettings: (o) => ipcRenderer.invoke('crewtablet:set-settings', o),
+    openWindow: () => ipcRenderer.invoke('open-crewtablet-window'),
+  },
 });

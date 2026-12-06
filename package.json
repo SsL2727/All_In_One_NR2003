@@ -1,6 +1,7 @@
 {
   "name": "all-in-one-nr2003-build",
-  "private": true,
+  "version": "1.0.94",
+"private": true,
   "devDependencies": { "electron": "41.7.1", "electron-builder": "^26.0.0" },
   "build": {
     "appId": "com.allinone.nr2003",
@@ -9,6 +10,7 @@
     "directories": { "app": "app", "output": "dist" },
     "asar": false,
     "npmRebuild": false,
+    "beforePack": "./scripts/build-dynamic-track-patcher.js",
     "extraFiles": [ { "from": "extra/root", "to": ".", "filter": ["**/*"] } ],
     "extraResources": [ { "from": "extra/resources", "to": ".", "filter": ["**/*"] } ],
     "win": {

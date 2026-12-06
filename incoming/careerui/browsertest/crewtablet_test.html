@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'">
+<title>Crew Tablet</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  .hide { display: none !important; }
+  .kvrow { display: grid; grid-template-columns: 200px 1fr; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); align-items: center; }
+  .kvrow:last-child { border-bottom: 0; }
+  .kvrow input[type=text], .kvrow input[type=number] { width: 140px; }
+  ol.plain { margin: 6px 0 0 18px; padding: 0; } ol.plain li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <h1>📋 Crew Tablet</h1>
+  <span class="chip" id="chip-state">—</span>
+  <span class="grow"></span>
+  <span class="chip" id="chip-game">—</span>
+</header>
+<main class="page narrow">
+  <div class="card hero">
+    <div class="muted">A crew chief's tablet in your pit stall in practice, happy hour and testing: live timing, your run, tire temps, car data, and setup changes the crew puts on the car while you stay seated.
+      It is a ReShade add-on that reads NR2003's own telemetry, so NR2003 needs ReShade 6 (32-bit, with add-on support), the same as Dynamic Rubber.</div>
+  </div>
+
+  <div class="card">
+    <div class="switch-row"><label class="switch"><input type="checkbox" id="on"><span class="knob"></span></label><b>Crew Tablet on</b>
+      <span class="muted" id="on-note"></span></div>
+    <div class="callout err hide" id="err"></div>
+    <div class="callout warn hide" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Your game</h3>
+    <div class="kvrow"><span>NR2003 folder</span><span class="mono" id="root">—</span></div>
+    <div class="kvrow"><span>ReShade</span><span id="reshade">—</span></div>
+    <div class="kvrow"><span>Game telemetry (core.ini)</span><span id="telem">—</span></div>
+    <div class="kvrow"><span>Add-on</span><span id="addon">—</span></div>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="install">Install</button><button class="btn ghost" id="uninstall">Uninstall</button><span class="muted" id="install-note"></span></div>
+    <div class="muted" style="margin-top:6px;font-size:12px">Install copies the add-on next to NR2003.exe (or into ReShade's add-on folder), keeps your tablet settings if you have them, and turns on the game telemetry in core.ini (backed up first as <span class="mono">core.ini.before-crew-tablet</span>). Uninstall removes the add-on and its settings.</div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Settings <span class="muted" style="font-weight:normal;font-size:12px">NR2003CrewTablet.ini · read when NR2003 starts</span></h3>
+    <div class="kvrow"><span>Offer the tablet</span><span><label><input type="checkbox" id="s-Enabled"> on</label> &nbsp; <label><input type="checkbox" id="s-Practice"> practice / happy hour</label> &nbsp; <label><input type="checkbox" id="s-Testing"> testing</label></span></div>
+    <div class="kvrow"><span>Size</span><span><input type="number" id="s-Size" min="0.35" max="0.8" step="0.01"> <span class="muted">share of the screen width, 0.35 - 0.8</span></span></div>
+    <div class="kvrow"><span>Team colour</span><span><input type="color" id="s-color"> <input type="text" id="s-TeamColor" maxlength="7"> <span class="muted">crew shirts and number plate</span></span></div>
+    <div class="kvrow"><span>Toggle key</span><span><input type="number" id="s-ToggleKey" min="0" max="254" step="1"> <span class="muted" id="key-name">0 = none · 84 = T</span></span></div>
+    <div class="kvrow"><span>Field of view</span><span><input type="number" id="s-Fov" min="20" max="120" step="1"> <span class="muted">degrees, when the game's own can't be read</span></span></div>
+    <div class="kvrow"><span>Pointer speed</span><span><input type="number" id="s-CursorSpeed" min="0.1" max="5" step="0.1"> <span class="muted">when the game holds the Windows cursor</span></span></div>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="save">Save settings</button><span class="muted" id="save-note"></span></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">How to use it</h3>
+    <ol class="plain">
+      <li>Go to practice, happy hour or testing and click <b>Drive</b>.</li>
+      <li>In your pit stall, click <b>REQUEST TABLET</b> on the <b>CREW CHIEF</b> card. The crew drops the window net and hands it in.</li>
+      <li>The mouse moves the pointer. <b>FULL SCREEN</b> / <b>SMALLER</b> changes its size.</li>
+      <li>On <b>SETUP</b>, use − / + and then <b>SEND TO CREW</b>: the crew resets the car in the stall with the new setup, and you stay in the car.</li>
+      <li><b>HAND BACK</b> returns it. Leaving the stall or the car takes it back too.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <div class="muted" style="font-size:12px">NR2003 Crew Tablet: a community-made ReShade add-on, shipped as its setup installs it (its read me is in <span class="mono">crewtablet\payload</span>). It uses ReShade by crosire (Patrick Mours).</div>
+  </div>
+</main>
+<script>window.shl={crewtablet:{
+status:async()=>({ok:true,root:'G:\NR2003\Game',running:false,reshade:'d3d9.dll (ReShade 6.8.0)',installed:true,enabled:true,current:true,addonPath:'G:\NR2003\Game\NR2003CrewTablet.addon32',settings:true,telemetry:{on:true},coreBackup:true,rubber:true}),
+getSettings:async()=>({ok:true,exists:true,settings:{Enabled:'1',Practice:'1',Testing:'1',Size:'0.56',TeamColor:'1D3C8F',ToggleKey:'84',Fov:'58',CursorSpeed:'1.0'}}),
+setSettings:async()=>({ok:true,message:'Saved to NR2003CrewTablet.ini. NR2003 reads it when it starts.'}),install:async()=>({ok:true,message:'Installed.'}),uninstall:async()=>({ok:true,message:'Removed'}),enable:async(o)=>({ok:true,message:o?'on':'off'})}};</script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id), CT = window.shl.crewtablet;
+const KEYS = ['Enabled', 'Practice', 'Testing', 'Size', 'TeamColor', 'ToggleKey', 'Fov', 'CursorSpeed'], BOOLS = ['Enabled', 'Practice', 'Testing'];
+let S = null, dirty = false;
+const show = (el, text) => { el.textContent = text || ''; el.classList.toggle('hide', !text); };
+const keyName = (n) => { n = Number(n) || 0; if (!n) return 'none'; if ((n >= 48 && n <= 57) || (n >= 65 && n <= 90)) return String.fromCharCode(n); if (n >= 112 && n <= 135) return 'F' + (n - 111); return 'key code ' + n; };
+
+function paint(s) {
+  S = s;
+  show($('err'), s.ok ? '' : s.error);
+  const chip = $('chip-state');
+  chip.textContent = !s.ok ? 'Not set up' : !s.installed ? 'Not installed' : s.enabled ? 'On' : 'Off';
+  chip.className = 'chip ' + (!s.ok ? 'bad' : !s.installed ? 'plain' : s.enabled ? 'ok' : 'warn');
+  $('chip-game').textContent = s.running ? 'NR2003 is running' : 'NR2003 closed';
+  $('chip-game').className = 'chip ' + (s.running ? 'warn' : 'plain');
+  $('root').textContent = s.root || '—';
+  $('reshade').textContent = s.reshade || "not found: the tablet won't load until ReShade 6 with add-on support is set up (Dynamic Rubber's Install does that)";
+  $('telem').textContent = !s.telemetry ? '—' : s.telemetry.on ? 'on' : 'off (Install turns it on)';
+  $('addon').textContent = !s.installed ? 'not installed' : (s.enabled ? 'on' : 'off (renamed to .disabled)') + (s.current ? '' : ' - a different version than this app ships (Install updates it)') + ' · ' + s.addonPath;
+  const on = $('on');
+  on.checked = !!(s.installed && s.enabled); on.disabled = !s.ok || !s.installed || s.running;
+  $('on-note').textContent = !s.ok ? '' : !s.installed ? 'Install it first (below).' : s.running ? 'Close NR2003 to switch it.' : '';
+  $('install').disabled = !s.ok || s.running;
+  $('install').textContent = s.installed ? (s.current && s.telemetry && s.telemetry.on ? 'Reinstall' : 'Update') : 'Install';
+  $('uninstall').disabled = !s.ok || s.running || !(s.installed || s.settings);
+  $('install-note').textContent = s.running ? 'Close NR2003 first.' : '';
+  $('save').disabled = !s.ok || s.running;
+  $('save-note').textContent = s.running ? 'Close NR2003 to change settings.' : '';
+}
+async function refresh() { try { paint(await CT.status()); } catch (e) { show($('err'), String(e && e.message || e)); } }
+
+async function loadSettings() {
+  const r = await CT.getSettings();
+  if (!r || !r.ok) return;
+  for (const k of KEYS) { const el = $('s-' + k); if (BOOLS.includes(k)) el.checked = r.settings[k] === '1'; else el.value = r.settings[k] || ''; }
+  $('s-color').value = '#' + (/^[0-9a-f]{6}$/i.test(r.settings.TeamColor) ? r.settings.TeamColor : '1D3C8F');
+  $('key-name').textContent = keyName($('s-ToggleKey').value) + ' · 0 = none · 84 = T';
+  $('save-note').textContent = r.exists ? '' : 'No settings file yet: these are the defaults. Install or Save writes it.';
+  dirty = false;
+}
+for (const k of KEYS) $('s-' + k).addEventListener('input', () => { dirty = true; });
+$('s-color').oninput = (e) => { $('s-TeamColor').value = e.target.value.slice(1).toUpperCase(); dirty = true; };
+$('s-TeamColor').oninput = (e) => { const v = e.target.value.replace(/^#/, ''); if (/^[0-9a-f]{6}$/i.test(v)) $('s-color').value = '#' + v; dirty = true; };
+$('s-ToggleKey').oninput = (e) => { $('key-name').textContent = keyName(e.target.value) + ' · 0 = none · 84 = T'; dirty = true; };
+
+$('save').onclick = async () => {
+  const o = {};
+  for (const k of KEYS) { const el = $('s-' + k); o[k] = BOOLS.includes(k) ? (el.checked ? '1' : '0') : el.value; }
+  const r = await CT.setSettings(o);
+  $('save-note').textContent = r.message;
+  if (r.ok) { dirty = false; refresh(); }
+};
+$('install').onclick = async () => { const r = await CT.install(); show($('msg'), r.message); await refresh(); if (!dirty) loadSettings(); };
+$('uninstall').onclick = async () => {
+  if (!confirm('Remove the Crew Tablet (the add-on and its settings) from this NR2003 folder?')) return;
+  const r = await CT.uninstall(); show($('msg'), r.message); await refresh(); if (!dirty) loadSettings();
+};
+$('on').onchange = async (e) => { const r = await CT.enable(e.target.checked); show($('msg'), r.message); refresh(); };
+
+refresh(); loadSettings();
+setInterval(refresh, 4000);
+</script>
+<script src="ui.js"></script></body>
+</html>

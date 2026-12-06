@@ -6,7 +6,7 @@
 All In One NR2003 brings several community-made NR2003 tools together in one
 app: broadcast-style overlays, stage racing, a season tracker, race control
 (cautions, pace car, qualifying), AI pit strategy, AI Enhanced, a TV director,
-Dynamic Rubber, Draw Call Increase and RaceLab.
+Dynamic Rubber, the Crew Tablet, Draw Call Increase and RaceLab.
 
 It is an UNOFFICIAL, community-made build. It is NOT the original Project
 SteelFire Overlays, and it is not made by, or supported by, the authors of the
@@ -28,7 +28,7 @@ You need your own installed copy of NASCAR Racing 2003 Season.
    7. Mobile (phone) access
    8. AI Enhanced
    9. RaceLab (included)
-  10. Dynamic Rubber and Draw Call Increase
+  10. Dynamic Rubber, Draw Call Increase and the Crew Tablet
   11. CrashCatch (crash and freeze reports)
   12. Where your settings are kept
   13. Troubleshooting
@@ -75,6 +75,12 @@ You need your own installed copy of NASCAR Racing 2003 Season.
   build that the memory features were made for. Only use it if your own EXE
   doesn't work with them. Keep a backup of your own EXE first.
 
+  Run only one All In One NR2003 at a time. Every copy shares the same
+  settings, and two copies on the same race multiply each other's AI
+  changes (AI cars reached 230 mph). Since 1.0.79 a second copy only
+  brings the first one's window forward. Copies older than 1.0.79 do not
+  check, so close them yourself.
+
 
 --------------------------------------------------------------------------------
   4. LAUNCHING A RACE
@@ -109,6 +115,30 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     schedules, rivals, career stats and result cards. A race only counts when
     it is activated in the tracker.
 
+  SEASON ALLIES AND RIVALS (since 1.0.80; Season Manager, Rivals tab, or the
+  Season Tracker card on the main page)
+    - Each season picks who runs its allies and rivals: RaceLab's allies and
+      rivals, or AIMOD's rivals. New seasons start
+      with RaceLab. A season made before 1.0.80 follows AI Ownership (allies
+      or rivals given to RaceLab means RaceLab) until you pick one.
+    - RaceLab's allies and rivals run only in a race you activate for a
+      season set to RaceLab ("Count this race"). In any other race they
+      are off.
+    - Each such season keeps its own RaceLab relationship ledger. It goes
+      into RaceLab when NR2003 is launched from All In One NR2003 and is
+      saved back to the season when the game closes. RaceLab's own file is
+      put back each time. A season can start empty or from a copy of
+      RaceLab's own file, and its ledger can be cleared.
+    - Switching the active season while NR2003 runs keeps RaceLab's allies
+      and rivals off until NR2003 is started again for the new season.
+    - The Rivals tab lists the season's strongest RaceLab rivals and
+      allies, and the feuds saved with every counted race.
+    - AIMOD's racing intensity is a separate switch next to it (same as AI
+      Ownership: Racing intensity). It runs alongside RaceLab's allies and
+      rivals: AIMOD's own rivals stand aside, its intensity keeps going.
+      Switching it on also sets AIMOD's intensity mode to on if it was
+      off. AIMOD's rivals need it.
+
   GUARANTEED STARTERS (Season Tracker, Schedule tab)
     - "The top 35 in owner points are locked into every race": the old
       NASCAR rule. The number can be changed. It counts from the second race
@@ -138,6 +168,47 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     are editable examples, not official ones. Before the race only the
     cars that qualify are left in the AI roster; your own car always
     races. "Who makes it now?" shows the field and why each car is in.
+
+  NR CAREER UI SEASONS (since 1.0.92; Season Tracker, Setup tab)
+    Move a season to or from NR Career UI (by Scott Boyden). Imports
+    always make a new season; nothing is overwritten.
+    - Export season .ini: the schedule as a season file with the
+      [ Season ] name and year NR Career UI's Begin Career reads. A
+      schedule that runs past December gets a year like 2025/2026.
+    - Export career save: the calendar, every race's finishing order
+      (start, car, laps, laps led, status), pole and most laps led, and
+      the points system, as a save for NR Career UI's Calendar > Load.
+      Begin Career with the exported .ini first, then Load the save.
+      Enter your driver name as it is in NR2003's results.
+    - Points: NASCAR 2025-style tables become NR Career UI's 2011-2025,
+      2026 its Chase table, 1975-2003 its Latford; any other system is
+      sent as its Custom table with the lap-led, most-led and pole
+      bonuses. Stage points, the fastest-lap point and the playoffs
+      don't move, as NR Career UI has none of them.
+    - Import career save: the calendar, the race results and the points
+      system come in; tracks are matched to your installed ones by name.
+      Exhibitions and races after a race with no results stay out.
+    - Import season .ini: the schedule only, with its track folders.
+
+  SCORE4 STATISTICS (since 1.0.94; Season Tracker, Stats, Standings and
+  Races tabs)
+    The statistics Score4 (by Gabriel Albano) kept for a season:
+    - Stats tab: the season's total laps and miles; per driver miles,
+      %LC (laps completed out of the season's laps), %LOC (laps led out
+      of the laps the driver completed) and %LOT (laps led out of the
+      season's laps). Miles are laps times the track's length from its
+      track.ini.
+    - Season leaders: the top 5 in starts, wins, top 5s, top 10s, poles,
+      laps, laps led and miles.
+    - Season records: most lead changes, most leaders, most and fewest
+      cautions, most cars running at the finish, most DNFs, and the
+      closest and biggest margin of victory.
+    - Standings: points behind the driver one place ahead (Next).
+    - Races tab: each race's pole sitter and margin of victory, and each
+      car's interval to the winner in the race details.
+    Laps, miles and the records come from races All In One NR2003
+    tracked (imported AutoStages races have no lap data). The margin and
+    the intervals are kept for races tracked from 1.0.94 on.
 
   RACE CONTROL (from RaceControl and QualControl)
     Realistic cautions and mechanical-failure cautions, pace car pickup and
@@ -174,12 +245,42 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     "Put the original sounds back" undoes it.
 
   AI ENHANCED
-    All In One NR2003 can run the original AI Enhanced for you: every
-    special mode, its options, track grip and rubber are set on the AI
-    Enhanced page and AI Enhanced's own window stays hidden (section 8).
-    The Lap File Editor was removed in 1.0.51 (it did not work).
+    Since 1.0.71 AI Enhanced is built into All In One NR2003: you never
+    need to open the AI Enhanced program. The AI Enhanced page has all
+    of it: grip by lane and rubber build-up (with random rubber), every
+    special mode (MultiGroove, side drafting, tandem drafting, single
+    pack, pit adjustments, long run spread, self spins), Awareness,
+    race triggers, presets, the INI Files tab and the Lap File Editor.
+    Your settings for the AI Enhanced program were carried over once.
+    Each part runs only while AI Ownership gives it to AI Enhanced; a
+    mode another app owns waits and says so on the Special modes tab.
+    Single pack and pit adjustments were ported from the program's code
+    and have not yet been compared with the program running.
+    The INI Files and Race triggers tabs are AI Enhanced's own tabs,
+    part of the built-in engine; they are not the INI tweaks removed in
+    1.0.53.
+    Lap File Editor: AI Enhanced's editor, plus the track's walls (an
+    orange line, read from the track's own geometry in its .dat; drawn
+    only when it lines up with the lap files). With NR2003 closed you can
+    still look at any track's lap files and walls; editing needs the
+    race loaded. It is under AI driving, so you can edit during a race.
+    Save & Close keeps your changes for that track: they go back into
+    the game at every race there, and a restart or a race trigger no
+    longer puts the old lines back. "Use the track's own lines" in the
+    editor forgets them. The track's .lp files are never changed.
+    Fixed in 1.0.76: the built-in engine changed engine constants every
+    car shares (your car's "slot" in AI Enhanced) using fixed numbers
+    from AI Enhanced v0_2_2b, so the AI could run 15 mph too fast at
+    Daytona once the lap lines were found, even after AI Enhanced was
+    switched off. It now keeps the game's own values and only changes
+    them while your car's factor is not 1.
+    The original program can still be chosen under Advanced & log
+    ("Which AI Enhanced runs"); it then runs hidden, as before.
 
   TRACK SETTINGS (main page card)
+    Since 1.0.71 the page lists your track folders, so you can save for
+    any track while NR2003 is closed (the last track NR2003 loaded is
+    offered first).
     Save your settings for one track folder (for example
     daytona_bbmc_2020) and they load by themselves whenever NR2003 loads
     that folder; your general settings come back when you leave it. A set
@@ -197,12 +298,20 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     version does not know are left out and listed.
 
   SUPERSPEEDWAY ADJUSTMENTS (main page card)
+    Since 1.0.75 these are back to how they were in 1.0.69: the
+    front-runner attacks (1.0.71), "only for cars in a draft" (1.0.73)
+    and the top speed limit (1.0.74) were taken out.
     At every superspeedway: each track whose track.ini says
     track_type = 4 (Daytona, Talladega and any other track built as one;
     a track with no loose track.ini counts when it is named Daytona or
     Talladega). Not road or beach courses. Only under green, and only to
     AI cars (never your car). Each part has its own
     on/off switch:
+    Since 1.0.81 these boosts and the built-in AI Enhanced share one
+    record of each car's real engine value. Before, when one handed the
+    engine value to the other (for example while AI Enhanced looked up
+    the track at the start), each boosted the other's boosted value, so
+    AI cars could go well over 210 mph at Daytona.
     - Draft lines: cars running nose to tail in one line go a little
       faster the longer the line is: +1% for a 2-car line, rising to +3%
       for a line of 8 cars or more (all three can be changed). Every car
@@ -228,6 +337,13 @@ You need your own installed copy of NASCAR Racing 2003 Season.
       launch; your own value comes back when it is switched off). RaceLab
       allows at most 90% of the race, so since 1.0.41 All In One NR2003
       also sets RaceLab's window to 100% in its memory while it runs.
+    - Room to get back into a row (since 1.0.77): how much clear track
+      RaceLab needs before a car goes back into its assigned row after
+      a pass. RaceLab default (18 m ahead / 12 m behind, now the
+      default), Safer (36 / 24) or Widest (72 / 48). Widest was the
+      only choice before: in a 40-car pack it was never clear, so cars
+      that dropped to the inside stayed there and the field ran single
+      file along the bottom.
     - RaceLab's lap count after a restarted race (since 1.0.41): RaceLab
       counts the race's laps itself and only starts over at a new
       session, so a restarted race kept the last run's laps and the
@@ -246,11 +362,15 @@ You need your own installed copy of NASCAR Racing 2003 Season.
       pass-attempt chance is 100%. RaceLab's own late-race setting can't
       go below the final 5% of a race, so All In One NR2003 follows
       NR2003's lap count and switches it on in RaceLab right then.
-    - Rows a few seconds into lap 1 (when RaceLab owns the grooves):
-      RaceLab picks which car goes in which protected row after a full
-      settle lap. With this on, All In One NR2003 follows NR2003's green
-      flag and has RaceLab pick the rows 5 to 60 seconds (you choose)
-      into the first lap instead. Restarts keep their settle lap.
+    - Rows from the start of lap 1 (when RaceLab owns the grooves; on
+      since 1.0.85): RaceLab picks which car goes in which protected
+      row after a full settle lap. With this on, All In One NR2003
+      follows NR2003's green flag and has RaceLab pick the rows at the
+      green flag (or 5 to 60 seconds later, you choose), so the rows
+      hold from the start of lap 1. The row lines are already loaded
+      from disk with the track; only the car-to-row choice is made
+      each race, from where the cars start. Restarts keep their
+      settle lap.
     - Random row targets (when RaceLab owns the grooves; since 1.0.51):
       RaceLab's row targets say how many cars the outside, middle and
       inside protected rows hold. It plans them at the formation and
@@ -263,6 +383,96 @@ You need your own installed copy of NASCAR Racing 2003 Season.
       laps and when it is off; a restart's new plan becomes the base.
       Only RaceLab's memory is changed (never its files), only for the
       RaceLab build it was made for. Messages go to racelab-safety.log.
+    - NR2003 does the passing, rows stay on (when RaceLab owns the
+      grooves; since 1.0.69): RaceLab's row hold steers every held car
+      back to its row, so NR2003's own AI could never pass. With this
+      on, when NR2003's AI asks to change lanes with a car right ahead
+      of it, RaceLab lets go of that one car and the game's AI makes
+      the pass as in the regular game. Once the car stops moving
+      sideways, RaceLab holds it again in the row it is in (only when
+      nothing is beside it). Up to 2-20 cars (you choose) at once.
+      Switching it on gives passing to NR2003 in AI Ownership, so
+      RaceLab's own passing moves stop from the next launch; switching
+      it off gives passing back. Only RaceLab's memory is changed, only
+      for the RaceLab build it was made for. A 10 s summary goes to
+      racelab-safety.log.
+    - Passing lanes from the edge rows (since 1.0.82, whenever RaceLab
+      owns the grooves): when RaceLab owns passing, a car held in the
+      inside row no longer picks the lane below it, and a car in the
+      outside row no longer picks the lane above it. About a third of
+      RaceLab's pass attempts in a 1.0.81 race went there and none got
+      there (the row hold keeps the car in its row), while the car still
+      got its attack speed push. That side now reads as occupied, so
+      RaceLab takes the other side when it is clear, or waits. No
+      safety gap is changed.
+    - Let a car pull out of single file to pass (since 1.0.83, on;
+      when RaceLab owns the grooves and passing): RaceLab counted the car
+      bump drafting right behind a car in its own line as in the way, so
+      in single file no car could pull out to pass. That one car is now
+      left out of the check; cars ahead, alongside and in the lane the
+      car moves to still block. A car may not pull out to the same side
+      as the car it is passing while that car is pulling out (3 s).
+      Switch it off on the SuperSpeedWay Adjustments page if cars touch.
+      Since 1.0.84 the same switch covers a car going back to a row:
+      the cars nose to tail ahead and behind it in its own line no longer
+      count as in the way, so it is not left unheld, drifting, while it
+      waits for the whole line to pass.
+    - Finish lane changes (since 1.0.84, on): a pass has 3 seconds.
+      When time ran out RaceLab sent the car back to its old row, even
+      when it had already moved over. Now a car that moved 0.6 m or more
+      towards its pass side keeps the next row on that side and
+      RaceLab's rejoin finishes the move with its own clear-path test;
+      if that row is not clear it goes to a row that is, as before.
+    - Bottom row moves up (since 1.0.85, on): RaceLab only lets a
+      passing car move over; NR2003's own AI steers, and at Daytona
+      and Talladega it keeps to the bottom groove, so bottom-row cars
+      hardly moved when they pulled out to pass, while top-row cars
+      drifted into the middle. Now a bottom-row car whose pass up the
+      track runs out of time takes the middle row, and RaceLab's
+      rejoin steers it there with its own clear-path test; if the
+      middle is not clear it waits, or goes back to the bottom row.
+      Since 1.0.86 a climbing car counts the bottom-row cars ahead and
+      behind it as its own row even when they sit a little up the
+      track, and it needs 8 m behind / 10 m ahead clear in the middle
+      (RaceLab: 12 / 18), so it finds room far more often.
+    - Edge rows for cars not held (since 1.0.86): a car that RaceLab
+      was not holding in a row (its rejoin waiting for room) could still
+      take the passing lane beyond the bottom or top row. In a 1.0.85
+      race #10 did that on the inside of #35 and both went below the
+      track. Such a car now goes by its assigned row, like a held one.
+    - Row change clearance fix (since 1.0.85): All In One NR2003 widens
+      RaceLab's row change check to 24 m behind and 36 m ahead. Up to
+      1.0.84 it wrote those numbers into the wrong place, so the check
+      looked at a strip from the car out past the inside edge and the
+      car's own nose-to-tail line always blocked it: a car given
+      another row was sent straight back. Now the window is right, and
+      with "Let a car pull out of single file" on, the cars ahead and
+      behind in the car's own line are left out of it, as for rejoins.
+    - Followers that never moved (since 1.0.89, on with the row
+      followers or the lane guards): when a
+      car changes rows, RaceLab asks nearby cars to follow it. When
+      the follow ended RaceLab gave the follower the new row even if
+      it had not moved, and then pulled it across with no clear-path
+      check. In a 1.0.88 race #5 followed #54 down, never moved, was
+      given the bottom row 6 m away and was pulled into #10, which
+      was already there. Now a follower that did not move 0.6 m or
+      more towards the new row keeps its old row.
+      Since 1.0.90 it also keeps its old row when a car is alongside
+      it in the new row. In a 1.0.89 race #38 had moved 1 m towards
+      the bottom row, was given it with #36 already there beside it,
+      and was pushed down into #36 until they crashed.
+    - Track Settings and AI Enhanced INI values (since 1.0.89): with
+      "keep changes" on, a lap trigger preset (for example Chaos at 1
+      to go) was saved as the track's own values, and on a track change
+      the old track's set could take the new track's preset values.
+      Now a set keeps the values from before the trigger fired and
+      from before the track changed. Turning lap lines on no longer
+      puts a preset's INI values back over yours when a set loads.
+    - Yielded car rejoin (since 1.0.82; RaceLab page, Traffic tab): how
+      long a slow car that moved out of the way waits before it comes
+      back up (RaceLab default 3000 ms, 1000-30000) and how much clear
+      room it needs behind it (default 100 m, 30-400). In a 1.0.81 race
+      a slow car sent back after 3 s hit a pack car side-on.
     The speed boosts raise each AI car's engine value, the one AI
     Enhanced's drafting modes use, and work with or without AI Enhanced
     and RaceLab. Boosts on the same car are multiplied together.
@@ -280,6 +490,10 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     pack of the whole race plays. Both only show what is still on
     NR2003's replay tape: about 20 minutes with the game's default
     replay memory.
+    Passes for the lead (since 1.0.87) are highlights too: every
+    green-flag pass for the lead goes on the Replays list (PASS FOR THE
+    LEAD) and into those packs. Pass highlights keep their gap (one
+    every 180 game seconds, the better one stays).
     Director view (in a browser, from RaceVision's page): the track map,
     the car on air, the field and the decision timeline, plus RaceVision
     2.0's panels: Drivers and Cameras (click one to put it on air),
@@ -287,6 +501,23 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     few seconds), Replays (wrecks, highlights and cautions to replay)
     and Playback (NR2003's replay tape). Each panel folds shut from its
     title.
+
+  GAUGE DASHBOARD AND LEADER BOARD (SimHub dashboards, built in)
+    Since 1.0.72 two SimHub dashboards are overlays of their own, fed by
+    All In One NR2003's telemetry (SimHub is not needed). Turn them on in
+    the Layout Editor; both start off and at half size.
+    - Gauge Dashboard (beto_225): RPM, fuel pressure, oil pressure, oil
+      and water temperature and volts gauges with their warning lights,
+      speed, gear and an LCD with current, last, average and best lap.
+      As in the original, the fuel level gauge is not shown for NR2003
+      (NR2003 does not report the fuel level).
+    - Leader Board (Carlos Martinez): 46 cars in two columns (position,
+      car, driver, laps, last lap, gap, best lap, pit / out / fastest lap
+      / checkered flags), your position, lap count, time left, the flag,
+      the track logo and your current, last, average and best lap, laps
+      led and lead changes. Lead changes (and laps led, when the game
+      feed has no count of its own) are counted from when the overlay
+      first sees the race.
 
   LAYOUT EDITOR
     Arrange and style the overlays. Layouts can be saved and switched.
@@ -296,6 +527,56 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     rivals card and radio subtitles; and the TV director's driver tag,
     battle box, on-board dash, position changes, replay banner and replay
     wipe.
+    Graphics monitor (since 1.0.82): "Same monitor as NR2003" (the
+    default) puts the graphics on whichever monitor the game runs on and
+    moves them if the game moves to another one. Pick a monitor instead to
+    keep them there. On a monitor other than the primary one the graphics
+    are now raised over a full-screen game without being moved.
+
+  PIT & KEYS (NRAssistant, built in)
+    Since 1.0.72 the features of Samuli Takala's NRAssistant 0.9.3 that
+    work with NR2003 are on the Pit & Keys page (During the race):
+    - F11 / F12 go to the previous / next Pit Service Control page (only
+      the pages you tick), so pit changes fit on fewer wheel buttons.
+    - Button saving: Home / End (and Insert / Delete on F5) send arrow
+      keys that depend on the pit page open (table on the page).
+    - Hold left Ctrl and press numpad minus 5 times to close NR2003 at
+      once (online endurance driver changes).
+    - The player, the low speed steering ratio override and "roof flaps
+      off for the next race only" are written to NR2003's own app.ini /
+      player.ini just before the game starts; roof flaps are put back on
+      when NR2003 closes.
+    - A log of your time in NR2003 (NR2003_time_log.txt in the app's
+      settings folder) and the total.
+    Keys only change while NR2003 runs and is the window in front; with
+    all keys off nothing listens to the keyboard. Left out: the 16-bit
+    desktop switch (Windows 10 / 11 no longer run a 16-bit desktop) and
+    the NASCAR Racing 4 / 2002 options.
+
+  HAPTIC FEEDBACK (SimHub ShakeIt style, built in)
+    Since 1.0.88 the Haptic Feedback page (During the race) lets you feel
+    your car, the way SimHub's ShakeIt does, on:
+    - Xbox (XInput) controllers: big and small rumble motors.
+    - PlayStation DualShock 4 / DualSense controllers, USB or Bluetooth.
+    - A bass shaker (ButtKicker and the like) on a sound device you pick.
+      Nothing is ever sent to your default speakers.
+    Effects: engine, gear shifts, acceleration, braking, cornering, bumps,
+    jumps, road texture, speed and crashes, each with its own on/off,
+    level per output and shaker frequency. "Import from SimHub" copies the
+    levels, frequencies and braking force range of your active ShakeIt
+    profile (it leaves on/off alone). Only your own car is felt, only
+    while you drive it and NR2003 is the window in front (an option), and
+    every output goes quiet when the game is paused or stops sending.
+    NR2003 does not report wheel slip or lock, ABS, traction control,
+    missed shifts or kerbs, so those ShakeIt effects are not offered.
+    Wheels and pedals with rumble motors that show up as XInput devices
+    work through the Xbox output; force feedback wheels keep using
+    NR2003's own force feedback.
+
+  MOD DOWNLOAD SITES
+    A page (Before the race) with 34 places to download NR2003 cars,
+    tracks, paint schemes, tools and guides, grouped by kind. Links open
+    in your web browser; the app does not check or install downloads.
 
   DYNAMIC RUBBER
     Tire rubber builds up on every car's paint as a race goes on (see
@@ -454,13 +735,16 @@ You need your own installed copy of NASCAR Racing 2003 Season.
   Rivals follow RaceLab's own thresholds (rival -40, contact -60,
   intense -80).
 
+  Since 1.0.80 they only run in races activated for a season set to RaceLab
+  (see SEASON ALLIES AND RIVALS).
+
   The Modules, Tire failures, Crash damage, Traffic, Racing lines and
   Allies / rivals tabs edit RaceLab's own settings files, so RaceLab's
   launcher sees the same values.
 
 
 --------------------------------------------------------------------------------
-  10. DYNAMIC RUBBER AND DRAW CALL INCREASE
+  10. DYNAMIC RUBBER, DRAW CALL INCREASE AND THE CREW TABLET
 --------------------------------------------------------------------------------
   Dynamic Rubber by MMCS builds up tire rubber on each car's body paint
   during a race: the front bumper, the leading edge of the hood and the lower
@@ -515,6 +799,29 @@ You need your own installed copy of NASCAR Racing 2003 Season.
       previous EXE back. AI Enhanced restarts by itself to find the game
       under the new name.
 
+  NR2003 Crew Tablet by MMCS (since 1.0.92) is a crew chief's tablet in your
+  pit stall in practice, happy hour and testing: live timing, your run, tire
+  temps, car data, and setup changes the crew puts on the car while you stay
+  seated. It is a ReShade add-on that reads NR2003's own telemetry, so it
+  needs ReShade 6 with add-on support (Dynamic Rubber's Install sets that up).
+
+  Open the Crew Tablet card on the main page. With NR2003 closed:
+    - Install: what the tablet's own setup does. The add-on and its read me
+      go next to NR2003.exe (or into ReShade's add-on folder), your tablet
+      settings are kept, and core.ini [Replay] gets record_telem=1,
+      record_telem_sample=63 and record_telem_state_a=1023 (core.ini is
+      copied to core.ini.before-crew-tablet first).
+    - On / off: renames the add-on (NR2003CrewTablet.addon32 /
+      NR2003CrewTablet.disabled).
+    - Settings: size, team colour, toggle key, field of view, pointer speed
+      and the sessions that get it (NR2003CrewTablet.ini).
+    - Uninstall: removes the add-on and its settings. The telemetry values
+      in core.ini go back, unless Dynamic Rubber is installed (it needs
+      them).
+  In the game: click Drive, then REQUEST TABLET on the CREW CHIEF card in
+  your pit stall. On SETUP use - / + and SEND TO CREW; HAND BACK returns
+  it.
+
 
 --------------------------------------------------------------------------------
   11. CRASHCATCH (CRASH AND FREEZE REPORTS)
@@ -561,8 +868,8 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     proxy may be blocking connections to this PC (localhost). With the game
     running, http://localhost:8766/ should open in a web browser.
   - The game doesn't start through RaceLab: the launch button shows
-    RaceLab's reason, and every RaceLab launch is logged in
-    %APPDATA%\All In One NR2003\racelab.log. RaceLab's soft-body mode must
+    RaceLab's reason, and every RaceLab launch is logged in racelab.log in
+    the "logs" folder beside your NR2003 EXE. RaceLab's soft-body mode must
     match the series selected in NR2003.
   - The game crashes or freezes: run CrashCatch (section 11) and send its
     report.
@@ -579,7 +886,11 @@ You need your own installed copy of NASCAR Racing 2003 Season.
   - Windows Defender removes nr2003_bridge.exe: restore it from quarantine
     and add an exclusion for the install folder.
   - Logs are in %APPDATA%\All In One NR2003 (race_control.log, aie.log,
-    ai-strategy.log, background.log, racelab.log). The bridge always writes
+    ai-strategy.log, background.log). Since 1.0.88 the RaceLab logs
+    (racelab.log, racelab-safety.log) are in a "logs" folder beside your
+    NR2003 EXE (for example C:\NR2003\logs); older ones are moved there.
+    RaceLab's own SpinMod.log stays in RaceLab's folder.
+    The bridge always writes
     its log to %APPDATA%\Project SteelFire Overlays\bridge.log (that folder
     name is built into the bridge; the folder is made even if Project
     SteelFire Overlays was never installed).
@@ -650,7 +961,44 @@ You need your own installed copy of NASCAR Racing 2003 Season.
     section 8), and the 4GB Patch's large-address flag. The environment,
     MultiGroove, awareness and preset features in the app follow AI
     Enhanced's own behavior. All credit for those ideas
-    goes to NR2003_Ryan.
+    goes to NR2003_Ryan. Since 1.0.71 AI Enhanced v0_2_2b's features are
+    built into All In One NR2003, ported from the program.
+    The Lap File Editor's walls are read with a JavaScript port of Mark
+    Adler's blast.c (zlib licence).
+
+  NRASSISTANT  -  by Samuli Takala
+    NRAssistant 0.9.3 (c) 2002-2004 Samuli Takala. Its pit page flipping,
+    button saving, Ctrl + numpad minus close, player / steering / roof
+    flap options and time log are rebuilt in the Pit & Keys page from
+    the program and its KeyboardHook.dll. The program is not included.
+
+  SIMHUB SHAKEIT  -  by SimHub (Wotever)
+    https://www.simhubdash.com/
+    The Haptic Feedback page follows ShakeIt's effect names and reads
+    your own ShakeIt settings files to import levels and frequencies.
+    No SimHub code or files are included.
+
+  SDL (Simple DirectMedia Layer)  -  by Sam Lantinga and contributors
+    https://www.libsdl.org/  (zlib licence)
+    The DualShock 4 / DualSense rumble report layouts follow SDL's HIDAPI
+    PS4 / PS5 drivers.
+
+  NASCAR RACING 2003 DASHBOARD (SimHub)  -  by beto_225
+    https://www.overtake.gg/members/beto_225.2350503/
+    The gauge dashboard: its layout, gauge ranges, aluminium and screw
+    artwork, rebuilt as the Gauge Dashboard overlay. Its fonts (DSEG7
+    Classic, Dot Matrix, Phoenicia) belong to their designers.
+
+  NASCAR RACING 2003 LEADER BOARD (SimHub)  -  by Carlos Martinez
+    https://www.overtake.gg/downloads/
+      simhubs-nascar-racing-2003-leaderboard.68157/
+    The leader board: its layout, colours, track logos and icons, rebuilt
+    as the Leader Board overlay. Its fonts (Core Sans N SC, Rescue,
+    Eurostar) and the NASCAR and track logos belong to their owners.
+
+  MOD DOWNLOAD SITES
+    The sites on the Mod Download Sites page belong to their owners and
+    the mods on them to their authors.
 
   DYNAMIC RUBBER  -  by MMCS
     The NR2003 Dynamic Rubber ReShade add-on (NR2003BodyRubber.addon32) and
@@ -661,6 +1009,22 @@ You need your own installed copy of NASCAR Racing 2003 Season.
         official pages when needed. https://reshade.me/
         https://github.com/crosire/d3d8to9
       - Mark Adler's blast decompressor.
+
+  NR2003 CREW TABLET  -  by MMCS
+    The Crew Tablet ReShade add-on (NR2003CrewTablet.addon32), its default
+    settings and read me, included unchanged from its setup, whose install
+    steps the Crew Tablet page follows. It uses ReShade by crosire
+    (Patrick Mours).
+
+  SCORE4  -  by Gabriel Albano
+    The Season Tracker's Score4 statistics (miles, %LC, %LOC, %LOT, the
+    season leaders and the season records) follow Score4's statistics
+    pages. No Score4 code or files are included.
+
+  NR CAREER UI  -  by Scott Boyden
+    NR Career UI season compatibility: thanks to TheN3gative1. The Season
+    Tracker reads and writes NR Career UI's season .ini and career save
+    formats. No NR Career UI code or files are included.
 
   DRAW CALL INCREASE  -  by ADRD (Mystical)
     The rend_dxg.dll draw-budget patch (version 1.0.0): the 13-byte edit and

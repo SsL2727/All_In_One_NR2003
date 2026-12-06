@@ -140,6 +140,8 @@
       poles: 0, starts: 0, startSum: 0, runSum: 0, runRaces: 0, dnfs: 0, lapsCompleted: 0, racesLed: 0, mostLed: 0,
       leadLap: 0, leadLapRaces: 0, top15s: 0, top20s: 0, stageTop10s: 0, gained: 0, gainedRaces: 0, worstFinish: 0, bonusPts: 0,
       top15Laps: 0, results: [], dropped: 0, damage: 0, contacts: 0, cautionsCaused: 0, incidentRaces: 0,
+      // Score4's statistics: miles (laps x the track's length, races whose track length is known), laps led in races with lap data
+      miles: 0, milesRaces: 0, lapsLedTracked: 0,
     };
   }
 
@@ -207,6 +209,7 @@
     // the other championships: owners (by car number), manufacturers (each make's best car scores its finish points), teams (F1
     // constructors: the team's cars' points added up), rookies (drivers marked rookie)
     const owners = {}, makes = {}, teams = {}, rookieKeys = new Set();
+    const totals = { laps: 0, lapRaces: 0, miles: 0, milesRaces: 0 }, raceFacts = [];
     const champ = (map, k, label) => map[k] || (map[k] = { key: k, name: label, points: 0, wins: 0, races: 0, top5s: 0, top10s: 0, lapsLed: 0, best: 0, drivers: new Set() });
 
     const regRaces = rules.regularSeasonRaces;
@@ -238,6 +241,28 @@
       }
       const { entries } = scoreRace(race, rules, { raceNo, totalRaces: rules.regularSeasonRaces + (chaseOn ? rules.chaseRaces : 0) });
       const winnerLaps = entries.length ? entries[0].lapsCompleted : undefined;
+      // Score4's season totals and race records: the race's laps (the scheduled distance, else the winner's laps) and miles
+      const hasLaps = entries.some(e => e.lapsCompleted >= 0);
+      const raceLaps = Number(race.laps) > 0 ? Number(race.laps) : (winnerLaps > 0 ? winnerLaps : 0);
+      const lapMiles = Number(race.lapMiles) > 0 ? Number(race.lapMiles) : 0;
+      if (hasLaps && raceLaps > 0) { totals.laps += raceLaps; totals.lapRaces += 1; if (lapMiles) { totals.miles += raceLaps * lapMiles; totals.milesRaces += 1; } }
+      {
+        const hasStatus = entries.some(e => e.status != null && e.status !== '');
+        const p2 = entries[1];
+        const margin = p2 && Number.isFinite(Number(p2.gap)) && Number(p2.gap) > 0 && !(p2.lapsDown > 0) ? Math.round(Number(p2.gap) * 1000) / 1000 : null;
+        const pole = entries.find(e => e.startPos === 1);
+        raceFacts.push({
+          raceNo, track: race.track || '', date: race.date || '', live: !!opts.extraRace && i === raceList.length - 1,
+          winner: entries[0] ? entries[0].name : '', pole: pole ? pole.name : '',
+          laps: raceLaps || null, miles: lapMiles && raceLaps ? Math.round(raceLaps * lapMiles * 10) / 10 : null,
+          cars: entries.length, running: hasStatus ? entries.filter(e => !isDnf(e.status)).length : null, dnfs: hasStatus ? entries.filter(e => isDnf(e.status)).length : null,
+          leadChanges: race.stats && race.stats.leadChanges != null ? race.stats.leadChanges : null,
+          leaders: race.stats && race.stats.leaders != null ? race.stats.leaders : null,
+          cautions: race.stats && race.stats.cautions != null ? race.stats.cautions : null,
+          cautionLaps: race.stats && race.stats.cautionLaps != null ? race.stats.cautionLaps : null,
+          margin,
+        });
+      }
       for (const e of entries) {
         const d = drivers[e.key] || (drivers[e.key] = newDriver(e.key, normName(e.name), e.number));
         if (e.number != null && e.number !== '') d.number = e.number;
@@ -274,6 +299,8 @@
         if (isDnf(e.status)) d.dnfs += 1;
         if (e.lapsCompleted >= 0) {
           d.lapsCompleted += e.lapsCompleted;
+          d.lapsLedTracked += e.ledLaps || 0;
+          if (lapMiles) { d.miles += e.lapsCompleted * lapMiles; d.milesRaces += 1; }
           d.leadLapRaces += 1;
           if ((e.lapsDown != null && e.lapsDown <= 0) || (e.lapsDown == null && winnerLaps >= 0 && e.lapsCompleted >= winnerLaps)) d.leadLap += 1;
         }
@@ -367,6 +394,11 @@
         ptsPerRace: d.races ? Math.round(d.points / d.races * 10) / 10 : 0,
         dropped: d.dropped || 0,
         damage: d.incidentRaces ? d.damage : null, contacts: d.incidentRaces ? d.contacts : null, cautionsCaused: d.incidentRaces ? d.cautionsCaused : null,
+        // Score4: miles completed, % of the season's laps completed, % laps led of laps completed, % laps led of the season's laps
+        miles: d.milesRaces ? Math.round(d.miles) : null,
+        pctLC: d.leadLapRaces && totals.laps ? Math.round(d.lapsCompleted / totals.laps * 1000) / 10 : null,
+        pctLOC: d.leadLapRaces && d.lapsCompleted ? Math.round(d.lapsLedTracked / d.lapsCompleted * 1000) / 10 : (d.leadLapRaces ? 0 : null),
+        pctLOT: d.leadLapRaces && totals.laps ? Math.round(d.lapsLedTracked / totals.laps * 1000) / 10 : null,
       };
       return row;
     });
@@ -390,6 +422,8 @@
       chase: chase ? { field: chase.field, seeds: chase.seeds, afterRace: chase.afterRace, format: chase.format || '2026', alive: chase.alive ? [...chase.alive] : null, round: chase.round || 0,
         eliminated: chase.eliminated || [], champion: chase.champion || null } : null,
       cutPoints, rows, regularRows,
+      totals: { laps: totals.laps, lapRaces: totals.lapRaces, miles: totals.milesRaces ? Math.round(totals.miles) : null, milesRaces: totals.milesRaces },
+      leaders: seasonLeaders(rows), records: raceRecords(raceFacts), raceFacts,
       leader: rows[0] || null,
       champion: phase === 'complete' && rows[0] ? (chase && chase.champion ? rows.find(r => r.key === chase.champion) || rows[0] : rows[0]) : null,
     };
@@ -405,6 +439,35 @@
       for (const r of result.rows) r.delta = prevRank[r.key] ? prevRank[r.key] - r.rank : 0;
     }
     return result;
+  }
+
+  // Score4's "Top 5" boxes: the season leaders in each count (ties: the standings order)
+  const LEADER_STATS = [['races', 'Starts'], ['wins', 'Wins'], ['top5s', 'Top 5'], ['top10s', 'Top 10'], ['poles', 'Poles'], ['lapsCompleted', 'Laps'], ['lapsLed', 'Laps led'], ['miles', 'Miles']];
+  function seasonLeaders(rows, n) {
+    n = n || 5;
+    return LEADER_STATS.map(([stat, label]) => ({
+      stat, label,
+      rows: rows.filter(r => Number(r[stat]) > 0).map(r => ({ key: r.key, name: r.name, number: r.number, value: r[stat], rank: r.rank }))
+        .sort((a, b) => b.value - a.value || a.rank - b.rank).slice(0, n),
+    }));
+  }
+  // Score4's "General Statistics": the season's record races (the earliest race wins a tie); a record with no data is left out
+  const RECORDS = [
+    ['mostLeadChanges', 'Most lead changes', 'leadChanges', 1], ['mostLeaders', 'Most leaders', 'leaders', 1], ['mostCautions', 'Most cautions', 'cautions', 1],
+    ['fewestCautions', 'Fewest cautions', 'cautions', -1], ['mostRunning', 'Most cars running at the finish', 'running', 1], ['mostDnfs', 'Most DNFs', 'dnfs', 1],
+    ['closestMargin', 'Closest margin of victory', 'margin', -1], ['biggestMargin', 'Biggest margin of victory', 'margin', 1],
+  ];
+  function raceRecords(facts) {
+    const out = [];
+    for (const [id, label, field, dir] of RECORDS) {
+      let best = null;
+      for (const f of facts) {
+        if (f.live || f[field] == null) continue;
+        if (!best || (f[field] - best[field]) * dir > 0) best = f;
+      }
+      if (best) out.push({ id, label, field, value: best[field], raceNo: best.raceNo, track: best.track, date: best.date, winner: best.winner });
+    }
+    return out;
   }
 
   // Live projection: standings as if the race ended now (stage points already
@@ -430,6 +493,6 @@
 
   return {
     normName, keyOf, finishPoints, stagePoints, chaseSeedPoints, raceMultiplier, keptResults, isDnf, applyAliases,
-    scoreRace, computeSeason, projectLive, validateRace,
+    scoreRace, computeSeason, projectLive, validateRace, seasonLeaders, raceRecords,
   };
 });

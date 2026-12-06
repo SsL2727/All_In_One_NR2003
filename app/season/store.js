@@ -99,13 +99,14 @@ class SeasonStore {
     return season;
   }
 
-  create({ name, series, ruleset, linkedSeries, system }) {
+  create({ name, series, ruleset, linkedSeries, system, relations }) {
     const base = slug(name);
     let id = base, n = 2;
     while (fs.existsSync(this._file(id))) id = base + '-' + (n++);
     const rs = Rules.normalizeRuleset(Object.assign({}, ruleset || Rules.buildRuleset(series || 'cup', system), { series: series || (ruleset && ruleset.series) || 'cup' }));
     const season = {
       version: 1, id, name: name || 'Season', series: rs.series, linkedSeries: linkedSeries || '', ruleset: rs, baseline: null, races: [],
+      relations: ['racelab', 'aimod'].includes(relations) ? relations : 'aimod',
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     };
     this._write(this._file(id), season);
@@ -198,6 +199,12 @@ class SeasonStore {
     return { ok: true };
   }
   clearRivals(id) { const s = this.get(id); s.rivals = {}; this._save(s, 'clear rivals'); return { ok: true }; }
+  // who runs the season's allies and rivals: 'racelab' (RaceLab's allies & rivals, its own ledger per season) | 'aimod' (AIMOD's racing
+  // intensity & rivals). Seasons made before 1.0.80 have none and keep AIMOD's.
+  setRelations(id, system) {
+    if (!['racelab', 'aimod'].includes(system)) return { ok: false, error: 'Unknown allies / rivals system: ' + system };
+    const s = this.get(id); s.relations = system; this._save(s, 'allies / rivals'); return { ok: true, relations: system };
+  }
 
   // Returns { ok, duplicate?, race, season }.
   addRace(id, race, opts) {

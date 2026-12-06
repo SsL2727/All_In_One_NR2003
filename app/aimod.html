@@ -629,14 +629,14 @@ function paint(s) {
   $('restoreOnExit').checked = ((s.config && s.config.restoreOnExit !== undefined) ? s.config.restoreOnExit : s.restoreOnExit) !== false;
   $('modernSuperspeedway').checked = !s.config || s.config.modernSuperspeedway !== false;
   $('master').classList.toggle('on', on);
-  $('master-title').textContent = !on ? 'AIMOD is OFF' : (s.note ? 'AIMOD is paused' : (st.attached ? (s.dryRun ? 'AIMOD is ON — read-only test (not controlling the AI)' : 'AIMOD is ON — controlling the AI pit stops') : 'AIMOD is ON — waiting for NR2003'));
+  $('master-title').textContent = !on ? 'AIMOD is OFF' : (s.note && !/^AI Ownership:/.test(s.note) ? 'AIMOD is paused' : (st.attached ? (s.dryRun ? 'AIMOD is ON — read-only test (not controlling the AI)' : 'AIMOD is ON — controlling the AI pit stops') : 'AIMOD is ON — waiting for NR2003'));
   $('dry-title').textContent = s.dryRun ? 'Read-only test mode is ON — NR2003 is not modified' : 'LIVE — AIMOD is changing NR2003';
   $('dry-sub').textContent = s.dryRun ? 'AIMOD runs on a shadow copy of the game: the monitor shows its decisions, nothing is written. Turn it off to let AIMOD control the AI.' : 'Patches and pit requests are real. Switching AIMOD off (or closing All In One NR2003) restores the game.';
   const g = $('chip-game'); g.textContent = 'NR2003: ' + (st.attached ? 'attached' : 'not running'); g.className = 'chip ' + (st.attached ? (s.dryRun ? 'warn' : 'live') : '');
   $('chip-track').textContent = 'Track: ' + (st.track || '—') + (st.mod ? ' [' + st.mod + ']' : '');
   $('chip-race').textContent = st.lap ? `Lap ${st.lap}${st.laps_total ? '/' + st.laps_total : ''}${st.laps_to_go != null ? ' (' + Math.round(st.laps_to_go) + ' to go)' : ''}` : (st.attached ? 'waiting for the first lap' : '—');
   $('laptxt').textContent = st.flag === undefined ? '' : (st.flag === 7 ? 'GREEN' : 'CAUTION / other (flag ' + st.flag + ')');
-  $('statline').textContent = [st.patch, st.model, st.tank_laps ? 'game tank ' + f(st.tank_laps, 1) + ' laps' : ''].filter(Boolean).join('  ·  ');
+  $('statline').textContent = [st.patch, st.model, st.tank_laps >= 5 && st.tank_laps <= 1000 ? 'game tank ' + f(st.tank_laps, 1) + ' laps' : ''].filter(Boolean).join('  ·  ');
   const e = $('err'); e.textContent = s.error ? 'Error: ' + s.error : ''; e.style.display = s.error ? '' : 'none';
   const n = $('note'); n.textContent = s.note || (on && s.dryRun && s.pendingWrites.count ? `Test mode: ${s.pendingWrites.count} write(s) would have been made.` : ''); n.style.display = n.textContent ? '' : 'none';
   paintRows(s); paintStops(s);

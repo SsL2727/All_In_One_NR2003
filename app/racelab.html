@@ -93,7 +93,7 @@
   </div></div>
   <div class="card"><div class="body" id="f-lines"></div></div>
 </section>
-<section class="tabpanel" data-panel="rivals"><div class="card"><div class="body" id="f-rivals"></div></div></section>
+<section class="tabpanel" data-panel="rivals"><div class="card"><div class="body"><div class="desc">Since 1.0.80 RaceLab's allies and rivals belong to the Season Tracker: they run only in a race activated for a season set to RaceLab ("Count this race"), and each such season keeps its own relationship ledger, swapped in when NR2003 is launched from All In One NR2003 and saved back when it closes. Choose RaceLab or AIMOD for a season in the Season Manager (Rivals tab) or on the Season Tracker card. The settings below are how they behave when they run.</div></div><div class="body" id="f-rivals"></div></div></section>
 <section class="tabpanel" data-panel="career"><div class="card"><div class="head"><h2>RaceLab careers</h2></div><div class="body">
   <div class="muted small" style="margin-bottom:8px">RaceLab's Career runs in the game (Inbox, Garage, sponsors, money). Its schedules come from RaceLab's Schedule Creator (Open RaceLab's launcher). Saves are in RaceLabCareer beside RaceLab.</div>
   <div id="careers"></div>
@@ -112,6 +112,17 @@ for (const b of document.querySelectorAll('#tabs .tab')) b.onclick = () => {
   for (const p of document.querySelectorAll('.tabpanel')) p.classList.toggle('on', p.dataset.panel === tab);
   if (tab === 'log') loadLog();
 };
+// ?only=tires or ?only=main,modules,log: one part of RaceLab (the home page shows each part in its own section); one tab: no tab bar
+{
+  const only = (new URLSearchParams(location.search).get('only') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (only.length) {
+    const tabs = [...document.querySelectorAll('#tabs .tab')];
+    for (const b of tabs) if (!only.includes(b.dataset.tab)) b.style.display = 'none';
+    const first = tabs.find((b) => only.includes(b.dataset.tab));
+    if (only.length === 1) $('tabs').style.display = 'none';
+    if (first) first.onclick();
+  }
+}
 function field(f) {
   const id = 'f_' + f.sec + '_' + f.key, v = f.value;
   let input;

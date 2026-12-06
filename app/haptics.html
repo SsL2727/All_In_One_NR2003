@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Haptic Feedback — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page { max-width: 860px; padding-bottom: 32px; }
+    .fx { border-collapse: collapse; font-size: 12px; width: 100%; }
+    .fx td, .fx th { padding: 4px 6px; border-bottom: 1px solid var(--line, #2a2f3a); text-align: left; white-space: nowrap; }
+    .fx input[type=number] { width: 64px; }
+    .fx .meter { width: 90px; height: 8px; background: var(--line, #2a2f3a); border-radius: 4px; overflow: hidden; }
+    .fx .meter i { display: block; height: 100%; width: 0; background: var(--accent, #4aa3ff); }
+    .outs { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+    .outs .card .body { gap: 8px; }
+    select { min-width: 220px; max-width: 100%; }
+    .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; }
+    .kv span:nth-child(odd) { color: var(--dim); }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>📳 Haptic Feedback</h1><span class="grow"></span>
+    <span class="chip plain" id="chip">Loading…</span>
+  </header>
+  <main class="page" id="main">
+    <section class="card"><div class="body stack small muted">
+      SimHub ShakeIt style effects for the car you drive in NR2003, sent to Xbox and PlayStation controllers and to a bass shaker.
+      The effects are worked out from your car's motion in NR2003's memory (read only). NR2003 has no tyre, ABS, traction control,
+      kerb or suspension data, so wheel slip / lock, ABS, TC, gear grinding and kerb effects cannot be made.
+      All outputs stop when you leave the car, pause, NR2003 closes or (if ticked) another window is in front.
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <label class="check"><input type="checkbox" id="on"> <b>Haptic feedback on</b></label>
+      <label class="check"><input type="checkbox" id="front"> Only while NR2003 is the window in front</label>
+      <div class="kv" id="kv"></div>
+      <div class="row"><button class="btn sm" id="import">Import gains from SimHub ShakeIt</button><span class="small muted" id="import-note"></span></div>
+    </div></section>
+
+    <div class="outs">
+      <section class="card"><div class="body stack">
+        <h3 style="margin:0">🎮 Xbox controller</h3>
+        <label class="check"><input type="checkbox" id="x-on"> Rumble</label>
+        <label class="field">Controller <select id="x-pad">
+          <option value="-1">Every connected controller</option><option value="0">Controller 1</option><option value="1">Controller 2</option>
+          <option value="2">Controller 3</option><option value="3">Controller 4</option></select></label>
+        <label class="field">Strength % <input type="number" id="x-gain" min="0" max="200" step="5" style="width:80px"></label>
+        <div class="small muted" id="x-note"></div>
+        <div class="row"><button class="btn sm" id="x-test">Test</button></div>
+      </div></section>
+
+      <section class="card"><div class="body stack">
+        <h3 style="margin:0">🎮 PlayStation controller</h3>
+        <label class="check"><input type="checkbox" id="p-on"> Rumble (DualShock 4 / DualSense, USB or Bluetooth)</label>
+        <label class="field">Strength % <input type="number" id="p-gain" min="0" max="200" step="5" style="width:80px"></label>
+        <label class="field">DualSense rumble <select id="p-mode">
+          <option value="improved">Improved (controller firmware 2.24 or newer)</option>
+          <option value="compatible">Compatible (older firmware)</option></select></label>
+        <div class="small muted" id="p-note"></div>
+        <div class="row"><button class="btn sm" id="p-test">Test</button></div>
+      </div></section>
+
+      <section class="card"><div class="body stack">
+        <h3 style="margin:0">🔊 Bass shaker</h3>
+        <label class="check"><input type="checkbox" id="s-on"> Shaker on</label>
+        <label class="field">Sound device <select id="s-dev"><option value="">Pick the shaker's sound device…</option></select></label>
+        <div class="row"><button class="btn sm" id="s-refresh">Find sound devices</button></div>
+        <label class="field">Volume % <input type="number" id="s-gain" min="0" max="100" step="5" style="width:80px"></label>
+        <div class="small muted">Only the device you pick is used, never the Windows default, so your speakers or headset never get the tones.</div>
+        <div class="small muted" id="s-note"></div>
+        <div class="row"><button class="btn sm" id="s-test">Test</button></div>
+      </div></section>
+    </div>
+
+    <section class="card"><div class="body stack">
+      <h3 style="margin:0">Effects</h3>
+      <div class="small muted">Gains like SimHub's (100 = full). Controllers: each effect drives the big or the small motor. Force ranges are in m/s² (9.8 = 1 g), like ShakeIt's low / high force.</div>
+      <table class="fx" id="fx"></table>
+    </div></section>
+    <div class="small muted" id="msg"></div>
+  </main>
+<script>
+(async () => {
+  const api = window.shl && window.shl.haptics;
+  const $ = (id) => document.getElementById(id);
+  const chip = $('chip');
+  if (!api) { chip.textContent = 'Not available'; return; }
+  let st = null, busy = false, built = false, devices = null;
+  const msg = (t) => { $('msg').textContent = t || ''; };
+
+  function buildTable(s) {
+    const t = $('fx');
+    t.innerHTML = '<tr><th>On</th><th>Effect</th><th>Shaker %</th><th>Shaker Hz</th><th>Motors %</th><th>Motor</th><th>Force from</th><th>to</th><th>Now</th></tr>';
+    for (const k of s.effects) {
+      const e = s.cfg.effects[k], tr = document.createElement('tr');
+      const range = 'low' in e;
+      tr.innerHTML = `<td><input type="checkbox" data-k="${k}" data-f="on"></td><td>${s.labels[k]}</td>`
+        + `<td><input type="number" min="0" max="200" step="5" data-k="${k}" data-f="shaker"></td>`
+        + `<td><input type="number" min="10" max="120" step="1" data-k="${k}" data-f="hz"></td>`
+        + `<td><input type="number" min="0" max="200" step="5" data-k="${k}" data-f="motors"></td>`
+        + `<td class="small muted">${s.motor[k] === 'low' ? 'big' : 'small'}</td>`
+        + (range ? `<td><input type="number" min="0" max="100" step="0.5" data-k="${k}" data-f="low"></td><td><input type="number" min="0" max="200" step="0.5" data-k="${k}" data-f="high"></td>` : '<td></td><td></td>')
+        + `<td><div class="meter"><i id="m-${k}"></i></div></td>`;
+      t.appendChild(tr);
+    }
+    t.addEventListener('change', (ev) => {
+      const i = ev.target; if (!i.dataset || !i.dataset.k) return;
+      const v = i.type === 'checkbox' ? i.checked : Number(i.value);
+      save({ effects: { [i.dataset.k]: { [i.dataset.f]: v } } });
+    });
+    built = true;
+  }
+
+  function paintDevices(c) {
+    const sel = $('s-dev'), list = (devices && devices.audio) || [];
+    sel.innerHTML = '<option value="">Pick the shaker\'s sound device…</option>';
+    for (const d of list) { const o = document.createElement('option'); o.value = d.id; o.textContent = d.label; sel.appendChild(o); }
+    if (c.shaker.deviceId && !list.some((d) => d.id === c.shaker.deviceId)) {
+      const o = document.createElement('option'); o.value = c.shaker.deviceId; o.textContent = (c.shaker.deviceLabel || 'Saved device') + (devices ? ' (not found now)' : ''); sel.appendChild(o);
+    }
+    sel.value = c.shaker.deviceId;
+  }
+
+  function paint(s) {
+    st = s; const c = s.cfg;
+    if (!built) buildTable(s);
+    $('on').checked = c.on; $('front').checked = c.onlyFront;
+    $('x-on').checked = c.xinput.on; $('x-pad').value = String(c.xinput.pad); $('x-gain').value = c.xinput.gain;
+    $('p-on').checked = c.playstation.on; $('p-gain').value = c.playstation.gain; $('p-mode').value = c.playstation.mode;
+    $('s-on').checked = c.shaker.on; $('s-gain').value = c.shaker.gain;
+    paintDevices(c);
+    document.querySelectorAll('#fx input').forEach((i) => {
+      const e = c.effects[i.dataset.k]; if (!e) return;
+      if (i.type === 'checkbox') i.checked = !!e.on; else if (document.activeElement !== i) i.value = e[i.dataset.f];
+    });
+    $('x-note').textContent = !s.xinputOk ? 'XInput is not available on this PC.' : s.xinputPads.length ? 'Connected: controller ' + s.xinputPads.map((p) => p + 1).join(', ') + '.' : 'No Xbox controller connected right now.';
+    $('p-note').textContent = s.out && s.out.ps && s.out.ps.length ? 'Found: ' + s.out.ps.join('; ') + '.' : 'Plug the controller in with a USB cable or pair it over Bluetooth. Steam or DS4Windows taking it over can stop the rumble.';
+    $('s-note').textContent = s.out && s.out.error ? s.out.error : '';
+    const stt = s.status || {};
+    const kv = [
+      ['State', !c.on ? 'Off' : !s.running ? 'On: starts when NR2003 runs' : stt.active ? 'Working: feeling your car' : !stt.attached ? 'Waiting for NR2003' : !stt.inCar ? 'Waiting: you are not in a car' : stt.paused ? 'Paused' : c.onlyFront && !stt.front ? 'Waiting: NR2003 is not the window in front' : 'Starting…'],
+      ['Live', s.last ? `${Math.round(s.last.speed * 2.23694)} mph, ${s.last.longG.toFixed(2)} g long, ${s.last.latG.toFixed(2)} g lateral` : '—'],
+    ];
+    if (s.error) kv.push(['Problem', s.error]);
+    $('kv').innerHTML = ''; for (const [a, b] of kv) { const x = document.createElement('span'); x.textContent = a; const y = document.createElement('span'); y.textContent = b; $('kv').append(x, y); }
+    for (const k of s.effects) { const m = $('m-' + k); if (m) m.style.width = Math.round(100 * ((s.last && s.last.levels[k]) || 0)) + '%'; }
+    $('import').disabled = !s.simhub;
+    if (!s.simhub) $('import-note').textContent = 'SimHub\'s ShakeIt settings were not found on this PC.';
+    chip.textContent = !c.on ? 'Off' : stt.active ? 'Working' : s.running ? 'NR2003 running' : 'NR2003 closed';
+  }
+
+  async function save(patch) {
+    if (busy) return; busy = true;
+    try { paint(await api.set(patch)); } catch (e) { msg('Could not save: ' + e.message); }
+    busy = false;
+  }
+  $('on').addEventListener('change', () => save({ on: $('on').checked }));
+  $('front').addEventListener('change', () => save({ onlyFront: $('front').checked }));
+  $('x-on').addEventListener('change', () => save({ xinput: { on: $('x-on').checked } }));
+  $('x-pad').addEventListener('change', () => save({ xinput: { pad: Number($('x-pad').value) } }));
+  $('x-gain').addEventListener('change', () => save({ xinput: { gain: Number($('x-gain').value) } }));
+  $('p-on').addEventListener('change', () => save({ playstation: { on: $('p-on').checked } }));
+  $('p-gain').addEventListener('change', () => save({ playstation: { gain: Number($('p-gain').value) } }));
+  $('p-mode').addEventListener('change', () => save({ playstation: { mode: $('p-mode').value } }));
+  $('s-on').addEventListener('change', () => {
+    if ($('s-on').checked && !st.cfg.shaker.deviceId) { msg('Pick the sound device your bass shaker is on first.'); $('s-on').checked = false; return; }
+    save({ shaker: { on: $('s-on').checked } });
+  });
+  $('s-gain').addEventListener('change', () => save({ shaker: { gain: Number($('s-gain').value) } }));
+  $('s-dev').addEventListener('change', () => {
+    const sel = $('s-dev'), o = sel.options[sel.selectedIndex];
+    save({ shaker: { deviceId: sel.value, deviceLabel: sel.value ? o.textContent.replace(/ \(not found now\)$/, '') : '' } });
+  });
+  $('s-refresh').addEventListener('click', async () => {
+    msg('Looking for sound devices…');
+    devices = await api.devices(); paintDevices(st.cfg);
+    msg(devices.error ? devices.error : `${devices.audio.length} sound device${devices.audio.length === 1 ? '' : 's'} found.`);
+  });
+  for (const [btn, which] of [['x-test', 'xinput'], ['p-test', 'playstation'], ['s-test', 'shaker']]) {
+    $(btn).addEventListener('click', async () => { msg('Testing…'); const r = await api.test(which); msg(r.message || (r.ok ? 'Done.' : 'Failed.')); });
+  }
+  $('import').addEventListener('click', async () => {
+    const r = await api.importSimHub();
+    if (r.state) paint(r.state);
+    $('import-note').textContent = r.message;
+  });
+  api.onChanged((s) => { if (!busy) paint(s); });
+  setInterval(() => { if (st && st.cfg.on && !busy) api.state().then(paint).catch(() => {}); }, 500);
+  try { paint(await api.state()); } catch (e) { chip.textContent = 'Could not load: ' + e.message; }
+})();
+</script>
+<script src="ui.js"></script></body>
+</html>

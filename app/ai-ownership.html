@@ -20,6 +20,8 @@
     .wide { grid-column: 1 / -1; }
     .owner-card #open-ss { background: #183552; color: #fff; border: 1px solid #3977a8; }
     .owner-card #open-ss:hover:not(:disabled) { background: #244b70; color: #fff; border-color: #62a8dd; }
+    .owner-card #open-dt { background: #183552; color: #fff; border: 1px solid #3977a8; }
+    .owner-card #open-dt:hover:not(:disabled) { background: #244b70; color: #fff; border-color: #62a8dd; }
     @media (max-width: 520px) { .ownership-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -31,11 +33,12 @@
   <main class="page">
     <section class="card hero">
       <div class="body stack">
-        <div class="big">Choose who controls each part of the AI</div>
-        <div class="muted">Every aspect has its own owner. Each one lists only the apps that really have that feature, plus <b>NR2003</b>: no add-on, the game's own AI does it. Nothing is shared: when one app owns an aspect, the others stand aside for it.</div>
-        <div class="callout info">RaceLab choices are written to SpinMod.ini and apply the next time AIO launches NR2003 through RaceLab. AIMOD and AI Enhanced choices apply right away while they run. An AI Enhanced module you give to AI Enhanced runs as ticked in its own window; one given to anyone else is held off (it may still show ticked there).</div>
+        <div class="big">Choose which app owns each AI or track behavior</div>
+        <div class="muted">Each aspect lists the apps that provide it, plus <b>NR2003</b> for the game's native behavior. RaceLab can own protected-row planning while Dynamic Track supplies surface and tire response; AI Enhanced's environment-grip and rubber controls remain separate.</div>
+        <div class="callout info">RaceLab choices are written to SpinMod.ini and apply the next time AIO launches NR2003 through RaceLab. Dynamic Track can stay enabled with RaceLab and attaches after SpinMod loads, chaining its steering wrapper around RaceLab. AIMOD and AI Enhanced choices apply while they run. An AI Enhanced module you give to another owner is held off by AI Ownership.</div>
         <div class="callout warn hide" id="active-note">RaceLab is running: RaceLab changes are saved for the next game launch.</div>
         <div class="chip plain" id="aie-note" style="align-self:flex-start">AI Enhanced is not running.</div>
+        <div class="chip plain" id="dynamic-track-note" style="align-self:flex-start">Dynamic Track is off.</div>
       </div>
     </section>
     <div id="owners"></div>
@@ -44,7 +47,7 @@
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id), API = window.shl.aiOwnership;
-const OWNER_NAMES = { aimod: 'AIMOD', racelab: 'RaceLab', aie: 'AI Enhanced', native: 'NR2003' };
+const OWNER_NAMES = { aimod: 'AIMOD', racelab: 'RaceLab', aie: 'AI Enhanced', dynamictrack: 'Dynamic Track', native: 'NR2003' };
 // [key, title, tag, { owner: what that choice does }]; the owners shown are the keys of the last object, in that order
 const GROUPS = [
   ['Racecraft', [
@@ -66,6 +69,7 @@ const GROUPS = [
     ['grooves', 'Racing grooves', 'Lines', {
       racelab: 'RaceLab\'s protected rows: outside, middle and inside rows that cars hold and switch between (lane change settings below).',
       aie: 'AI Enhanced MultiGroove repaints the racing line so cars use more than one groove.',
+      dynamictrack: 'Dynamic Track predicts surface and tire effects, then steers AI toward faster reachable grooves through turns. Its surface/tire response also runs with this feature; configure its rates on the Dynamic Track page.',
       native: 'NR2003\'s single racing line.' }],
     ['packStrategy', 'Pack strategy', 'Speedways', {
       racelab: 'RaceLab\'s superspeedway strategy: when to ride, when to go, with each driver\'s personality.',
@@ -87,10 +91,10 @@ const GROUPS = [
       racelab: 'RaceLab spots off-pace cars and has them yield to faster traffic.',
       native: 'NR2003\'s own behavior (AIMOD\'s minimum-speed rules still apply when AIMOD runs).' }],
     ['allies', 'Allies', 'Relationships', {
-      racelab: 'RaceLab ally cooperation: teammates and manufacturers work together and hold back from passing each other.',
+      racelab: 'RaceLab ally cooperation: teammates and manufacturers work together and hold back from passing each other. Since 1.0.80 RaceLab\'s allies and rivals run only in a race activated for a season set to RaceLab (Season Manager, Rivals tab); the season decides.',
       native: 'No allies.' }],
     ['rivals', 'Rivals', 'Relationships', {
-      racelab: 'RaceLab rivalries: incidents build rivalries that change how drivers race each other.',
+      racelab: 'RaceLab rivalries: incidents build rivalries that change how drivers race each other. With an active season the season\'s choice decides (RaceLab: only in its counted races, with its own ledger; AIMOD: AIMOD\'s rivals). AIMOD racing intensity runs alongside RaceLab\'s allies and rivals.',
       aimod: 'AIMOD rivals: rival pairs race each other harder (needs AIMOD racing intensity).',
       native: 'No rivals.' }],
   ]],
@@ -103,6 +107,9 @@ const GROUPS = [
       native: 'NR2003\'s own stop times.' }],
   ]],
   ['Track & tires', [
+    ['trackDynamics', 'Track surface & tire response', 'Environment', {
+      dynamictrack: 'Dynamic Track models surface/tire heating, cooling and speed loss. It can run alongside RaceLab protected rows: choose RaceLab under Racing grooves, and Dynamic Track chains its live steering wrapper around RaceLab. Configure rates on the Dynamic Track page.',
+      native: 'Dynamic Track is off; NR2003 uses its native surface response.' }],
     ['trackGrip', 'Track grip', 'Environment', {
       aie: 'AI Enhanced environment grip, as set in its window.',
       native: 'NR2003\'s own grip.' }],
@@ -127,6 +134,7 @@ function card([key, title, tag, choices]) {
     <div class="seg" role="group" aria-label="${esc(title)} owner">
       ${owners.map(o => `<button type="button" data-key="${key}" data-owner="${o}" class="${value === o ? 'on' : ''}" ${busy ? 'disabled' : ''}>${OWNER_NAMES[o]}</button>`).join('')}
     </div>
+    ${key === 'trackDynamics' ? '<button type="button" id="open-dt" style="align-self:flex-start">Open Dynamic Track settings</button>' : ''}
   </div></article>`;
 }
 function movedCard() {
@@ -136,7 +144,7 @@ function movedCard() {
   return `<article class="card owner-card wide"><div class="body">
       <div class="owner-head"><h2>Superspeedway lane-change safety</h2><span class="chip ${follow.on ? 'warn' : liveGuard ? 'ok' : 'warn'}">${follow.on ? 'Group following on' : liveGuard ? 'All lane checks active' : esc(guardReason || 'Waiting for RaceLab')}</span></div>
       <label class="check"><input type="checkbox" id="prevent-competing-merges" ${follow.on ? '' : 'checked'} ${busy ? 'disabled' : ''}> Prevent competing lane merges (recommended)</label>
-      <div class="owner-desc">Stops nearby cars from following one lane-changing car into the same gap. Regular lane changes use 24 behind / 36 ahead swept-path clearance; a return through FormationRejoin requires 48 behind / 72 ahead, so a failed move waits for a larger opening before rejoining its row. Passing must establish 1.20 route units of its 1.35-unit line shift within 3 seconds.</div>
+      <div class="owner-desc">Stops nearby cars from following one lane-changing car into the same gap. Protected-row and DraftTrain moves require 24 behind / 36 ahead; passing lane choices require 12 behind / 10 ahead plus a full swept-path and body-overlap check. A return through FormationRejoin requires 48 behind / 72 ahead, so a failed move waits for a larger opening before rejoining its row. Passing must establish 1.20 route units of its 1.35-unit line shift within 3 seconds.</div>
       <div class="owner-desc">Drafting boosts and row-movement speed controls remain in SuperSpeedway Adjustments.</div>
       <button type="button" id="open-ss" style="align-self:flex-start">Open SuperSpeedWay Adjustments</button>
     </div></article>`;
@@ -154,11 +162,21 @@ function paint() {
   $('save-status').className = 'chip ' + (S.active ? 'warn' : 'ok');
   $('active-note').classList.toggle('hide', !S.active);
   const a = S.aie || {};
-  $('aie-note').textContent = !a.running ? 'AI Enhanced is not running.'
+  $('aie-note').textContent = a.builtin ? (!a.running ? 'AI Enhanced (built in) is off or waiting for NR2003.' : a.held && a.held.length ? 'AI Enhanced (built in) is running. Waiting because another owner has their part: ' + a.held.join(', ') + '.' : 'AI Enhanced (built in) is running. Nothing is held off.')
+    : !a.running ? 'AI Enhanced is not running.'
     : !a.known ? (a.note || 'AI Ownership does not recognise this AI Enhanced build.')
     : a.held && a.held.length ? 'AI Enhanced is running. Held off by AI Ownership: ' + a.held.join(', ') + '.'
     : 'AI Enhanced is running. Nothing is held off.';
+  const dt = S.dynamicTrack || {};
+  const dtOwnsGrooves = S.ownership.grooves === 'dynamictrack';
+  const dtOwnsSurface = S.ownership.trackDynamics === 'dynamictrack';
+  $('dynamic-track-note').textContent = dt.enabled
+    ? (dtOwnsSurface
+      ? (dtOwnsGrooves ? 'Dynamic Track owns racing grooves and surface response.' : 'Dynamic Track surface/tire response is active with ' + (OWNER_NAMES[S.ownership.grooves] || 'the selected owner') + ' controlling racing grooves.')
+      : 'Dynamic Track is enabled but is not selected for track surface/tire response.')
+    : (dtOwnsGrooves || dtOwnsSurface ? 'Dynamic Track is selected but not enabled.' : 'Dynamic Track is off for the next game launch.');
   for (const b of $('owners').querySelectorAll('button[data-key]')) b.onclick = () => setOwner(b.dataset.key, b.dataset.owner);
+  if ($('open-dt')) $('open-dt').onclick = () => window.shl.openDynamicTrackWindow();
   const mergeGuard = $('prevent-competing-merges');
   if (mergeGuard) mergeGuard.onchange = () => {
     const prevent = mergeGuard.checked;
@@ -169,17 +187,17 @@ function paint() {
 async function save(fn, apply) {
   if (busy) return;
   busy = true; paint();
-  try { const result = await fn(); apply(result); saveMessage = result.message; }
+  try { const result = await fn(); if (result && result.ok === false) throw new Error(result.message || 'The setting could not be saved.'); apply(result); saveMessage = result.message; }
   catch (e) { saveMessage = 'Could not save: ' + (e.message || e); }
   finally { busy = false; paint(); }
 }
-const setOwner = (key, owner) => save(() => API.set({ [key]: owner }), (r) => { S.ownership = r.ownership; });
+const setOwner = (key, owner) => save(() => API.set({ [key]: owner }), (r) => { S.ownership = r.ownership; if (r.dynamicTrack) S.dynamicTrack = r.dynamicTrack; });
 async function load() {
   try { S = await API.state(); paint(); }
   catch (e) { $('save-status').textContent = 'Could not load ownership settings: ' + (e.message || e); }
 }
 load();
-setInterval(async () => { if (busy || !S) return; try { const s = await API.state(); S.aie = s.aie; S.active = s.active; S.ownership = s.ownership; S.rowFollow = s.rowFollow; paint(); } catch (e) { /* the next poll */ } }, 3000);
+setInterval(async () => { if (busy || !S) return; try { const s = await API.state(); S.aie = s.aie; S.active = s.active; S.ownership = s.ownership; S.rowFollow = s.rowFollow; S.dynamicTrack = s.dynamicTrack; paint(); } catch (e) { /* the next poll */ } }, 3000);
 </script>
 <script src="ui.js"></script></body>
 </html>

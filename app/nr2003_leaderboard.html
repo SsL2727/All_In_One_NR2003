@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html>
+<head>
+<script src="perf-shim.js"></script>
+<meta charset="UTF-8">
+<title>NR2003 Leader Board</title>
+<!--
+  "Nascar Racing 2003 Leader Board" by Carlos Martínez (SimHub dashboard, OverTake), rebuilt as an All In One NR2003 overlay.
+  Same 1920x1080 layout, logos, fonts and colors as the .simhubdash; its SimHub bindings are re-done here on AIO's own telemetry feed.
+  Differences from the original: the right column shows positions 24-46 (the original skipped the 24th car), cars laps down
+  show "-N LAP(S)" instead of a negative time, lead changes (and laps led, when the feed has no count of its own) are counted
+  from when this overlay first sees the race.
+-->
+<style>
+  @font-face { font-family: 'CoreSans'; src: url('simhub/leaderboard/fonts/coresans_extrabold.ttf'); }
+  @font-face { font-family: 'Rescue'; src: url('simhub/leaderboard/fonts/rescue_regular.ttf'); }
+  @font-face { font-family: 'Eurostar'; src: url('simhub/leaderboard/fonts/eurostar_black_ext.ttf'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: transparent; overflow: hidden; }
+  #board { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: top left; overflow: hidden; visibility: hidden;
+           font-family: 'CoreSans', 'Arial Black', sans-serif; color: #fff; border: 2px solid rgba(255,255,255,0.32); }
+  #board.on { visibility: visible; }
+  #bg { position: absolute; left: 0; top: 0; width: 1920px; height: 1536px; opacity: 0.93;
+        background: linear-gradient(to bottom, #636363 0%, #636363 8.72%, #171717 91.28%, #171717 100%); }
+  .abs { position: absolute; }
+  .t { position: absolute; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+  .t.r { justify-content: flex-end; padding-right: 2px; }
+  .t.l { justify-content: flex-start; }
+  .title { color: #d1d1d1; font-size: 28px; text-shadow: 0 2px 2px #000; }
+  #hdr { left: 970px; top: 10px; width: 935px; height: 116px; border-radius: 15px; background: #2c2d31; }
+  .sep { position: absolute; width: 3px; height: 103px; background: rgba(201,11,11,0.84); top: 17px; }
+  #flag.blink { animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { visibility: hidden; } }
+  .lbbg { position: absolute; top: 140px; width: 935px; height: 865px; background: rgba(0,0,0,0.57); }
+  .head { position: absolute; height: 31px; width: 862px; background: #808080; }
+  .head span, .row span { position: absolute; top: 4px; height: 24px; display: flex; align-items: center; }
+  .head span { color: #000; font-size: 17px; justify-content: center; }
+  .vsep { position: absolute; top: 4px; width: 2px; height: 24px; background: rgba(0,0,0,0.5); }
+  .row { position: absolute; height: 31px; width: 862px; background: #000; }
+  .row.me { background: #808080; }
+  .row span { font-size: 22px; white-space: nowrap; overflow: hidden; }
+  .row .num { top: 2px; height: 27px; background: #800000; justify-content: flex-end; padding-right: 3px; }
+  .row .rt { justify-content: flex-end; }
+  .icon { position: absolute; width: 46px; height: 31px; display: flex; align-items: center; justify-content: center; font-family: 'Eurostar', sans-serif; color: #fff; }
+  .icon.pit { background: #c90b0b; font-size: 18px; animation: blink 2s steps(1) infinite; }
+  .icon.out { background: #000; font-size: 13px; }
+  .icon.fast { background: url('simhub/leaderboard/fastest.png') center / contain no-repeat; animation: blink 2s steps(1) infinite; }
+  .icon.chk { background: url('simhub/leaderboard/checkered.png') center / contain no-repeat; }
+  .bot { position: absolute; top: 1015px; height: 34px; border-radius: 10px 10px 0 0; color: #000; font-size: 34px; display: flex; align-items: center; justify-content: center; }
+  .botT { position: absolute; top: 1047px; height: 34px; color: #000; font-family: 'Rescue', sans-serif; font-style: italic; font-size: 26px; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="board">
+  <div id="bg"></div>
+
+  <!-- title block: red plate with the NASCAR logo and session name, then the track logo (or its name) -->
+  <div class="abs" style="left:15px;top:10px;width:467px;height:116px;background:#c90b0b"></div>
+  <img class="abs" src="simhub/leaderboard/nascar_logo.png" style="left:50px;top:16px;width:368px;height:62px;object-fit:contain" alt="">
+  <div class="t" id="mode" style="left:17px;top:84px;width:461px;height:40px;font-size:38px;color:#d1d1d1"></div>
+  <img class="abs" id="logo" style="left:488px;top:11px;width:462px;height:115px;object-fit:contain;display:none" alt="">
+  <div class="t" id="trackname" style="left:488px;top:11px;width:467px;height:115px;font-size:44px;font-style:italic;text-shadow:0 2px 3px #000;white-space:normal;text-align:center;line-height:1.05"></div>
+
+  <!-- header: position | lap | time | flag -->
+  <div class="abs" id="hdr"></div>
+  <div class="sep" style="left:1191px"></div><div class="sep" style="left:1449px"></div><div class="sep" style="left:1707px;top:16px"></div>
+  <div class="t" id="pos" style="left:976px;top:15px;width:210px;height:90px;font-size:60px"></div>
+  <div class="t title" style="left:977px;top:86px;width:210px;height:36px">POSITION</div>
+  <div class="t" id="lapcount" style="left:1197px;top:13px;width:250px;height:45px;font-size:38px"></div>
+  <div class="t" id="lapstogo" style="left:1197px;top:53px;width:250px;height:45px;font-size:38px"></div>
+  <div class="t title" style="left:1197px;top:89px;width:250px;height:36px">LAP</div>
+  <div class="t" id="timeleft" style="left:1454px;top:13px;width:250px;height:90px;font-size:48px"></div>
+  <div class="t title" id="timetitle" style="left:1454px;top:89px;width:250px;height:36px"></div>
+  <div class="t blink" id="flag" style="left:1714px;top:13px;width:188px;height:110px;font-size:36px;white-space:normal;text-align:center;line-height:1.1"></div>
+
+  <div class="lbbg" style="left:15px"></div><div class="lbbg" style="left:970px"></div>
+  <div id="cols"></div>
+
+  <!-- bottom bar -->
+  <div class="bot" id="b-cur"  style="left:15px;width:250px;background:#ffa500"></div><div class="botT" style="left:15px;width:250px;background:#ffa500">Current Lap</div>
+  <div class="bot" id="b-last" style="left:280px;width:250px;background:#ffa500"></div><div class="botT" style="left:280px;width:250px;background:#ffa500">Last Lap</div>
+  <div class="bot" id="b-avg"  style="left:545px;width:250px;background:#ffa500"></div><div class="botT" style="left:545px;width:250px;background:#ffa500">Average Lap</div>
+  <div class="bot" id="b-best" style="left:810px;width:250px;background:#ffa500"></div><div class="botT" style="left:810px;width:250px;background:#ffa500">Best Lap</div>
+  <div class="bot" id="b-led"  style="left:1145px;width:200px;background:#c90b0b"></div><div class="botT" style="left:1145px;width:200px;background:#c90b0b">Laps Lead</div>
+  <div class="bot" id="b-chg"  style="left:1360px;width:200px;background:#c90b0b"></div><div class="botT" style="left:1360px;width:200px;background:#c90b0b">Lead changes</div>
+  <div class="bot" id="b-clock" style="left:1655px;width:250px;top:1015px;height:37px;background:#4682b4"></div><div class="botT" style="left:1655px;width:250px;background:#4682b4">Real World Time</div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+const WS_HOST = params.get('host') || location.hostname || 'localhost';
+const WS_PORT = params.get('port') || '8765';
+const WS_URL  = (window.__PSF && window.__PSF.wsUrl) || `ws://${WS_HOST}:${WS_PORT}`;
+const SCALE   = Math.max(0.1, Math.min(4, parseFloat(params.get('scale') || '0.5')));
+const OPACITY = Math.max(0, Math.min(1, parseFloat(params.get('opacity') || '1')));
+let VISIBILITY_MODE = params.get('visibilitymode') || 'at_track';
+
+const board = document.getElementById('board');
+board.style.transform = `scale(${SCALE})`;
+board.style.opacity = OPACITY;
+document.body.style.width = Math.round(1920 * SCALE) + 'px';
+document.body.style.height = Math.round(1080 * SCALE) + 'px';
+
+// ── Rows: 23 per column, row pitch 34 px (the dashboard's RepeatTopOffset) ───────────────────────────────
+const ROWS = 23, PITCH = 34;
+// column x offsets: left board at 15, right board at 970 (the two columns are the same, 955 px apart)
+const COLS = [0, 955];
+// cell x positions inside a column (left board's values)
+const C = { icon: 26, pos: [78, 46], s1: 129, num: [136, 56], s2: 197, name: [204, 275], s3: 484, lap: [491, 56], s4: 552, last: [559, 132], s5: 696, gap: [703, 88], s6: 796, best: [802, 132] };
+const cols = document.getElementById('cols');
+const rows = [];
+const mkEl = (cls, style, text, parent) => { const n = document.createElement('div'); if (cls) n.className = cls; if (style) n.style.cssText = style; if (text != null) n.textContent = text; (parent || cols).appendChild(n); return n; };
+const span = (row, x, w, cls) => { const s = document.createElement('span'); s.style.left = (x - 79) + 'px'; s.style.width = w + 'px'; if (cls) s.className = cls; row.appendChild(s); return s; };
+for (const ox of COLS) {
+  const h = mkEl('head', `left:${79 + ox}px;top:149px`);
+  [['POS', 83, 45], ['CAR', 137, 55], ['DRIVER', 206, 274], ['LAP', 492, 55], ['LAST LAP', 557, 135], ['GAP', 701, 91], ['BEST LAP', 801, 135]].forEach(([t, x, w]) => { const s = span(h, x, w); s.textContent = t; });
+  for (const x of [C.s2, C.s3, C.s4, C.s5, C.s6]) mkEl('vsep', `left:${x - 79}px`, null, h);
+  for (let i = 0; i < ROWS; i++) {
+    const top = 185 + i * PITCH;
+    const r = mkEl('row', `left:${79 + ox}px;top:${top}px;display:none`);
+    const icon = mkEl('icon', `left:${C.icon + ox}px;top:${top}px;display:none`);
+    for (const x of [C.s1, C.s2, C.s3, C.s4, C.s5, C.s6]) mkEl('vsep', `left:${x - 79}px`, null, r);
+    rows.push({ r, icon, pos: span(r, C.pos[0], C.pos[1], 'rt'), num: span(r, C.num[0], C.num[1], 'num'), name: span(r, C.name[0], C.name[1]),
+      lap: span(r, C.lap[0], C.lap[1], 'rt'), last: span(r, C.last[0], C.last[1], 'rt'), gap: span(r, C.gap[0], C.gap[1], 'rt'), best: span(r, C.best[0], C.best[1], 'rt'), cache: {} });
+  }
+}
+
+// ── Track logos (the dashboard's own switch on the track code) ────────────────────────────────────────────
+const LOGOS = { atlanta: 'atlanta', bristol: 'bristol', bristol_night: 'bristol', california: 'california', chicagoland: 'chicagoland', coca_cola: 'coca_cola',
+  darlington: 'darlington', daytona: 'daytona', daytona_night: 'daytona', dover: 'dover', homestead: 'homestead', indianapolis: 'indianapolis', infineon: 'infineon',
+  kansas: 'kansas', las_vegas: 'las_vegas', lowes_night: 'lowes_night', martinsville: 'martinsville', michigan: 'michigan', new_hampshire: 'new_hampshire',
+  north_carolina: 'north_carolina', phoenix: 'phoenix', pocono: 'pocono', richmond_night: 'richmond_night', talladega: 'talladega', texas: 'texas', watkins_glen: 'watkins_glen' };
+const LOGO_KEYS = Object.keys(LOGOS).sort((a, b) => b.length - a.length);
+function logoFor(track) {
+  const t = String(track || '').toLowerCase().replace(/[\s-]+/g, '_');
+  if (LOGOS[t]) return LOGOS[t];
+  // modern track folders are often named after the stock one (daytona_2026, Daytona_500_Day_To_Night...): match the longest stock name they start with
+  const k = LOGO_KEYS.find((x) => t.startsWith(x + '_'));
+  return k ? LOGOS[k] : '';
+}
+
+// ── Formatting ─────────────────────────────────────────────────────────────────────────────────────────
+// SimHub's secondstotimespan shows mm:ss.fff (hh:mm:ss for the session clock)
+function fmtLap(sec) {
+  if (!(sec > 0)) return '00:00.000';
+  const m = Math.floor(sec / 60), s = sec - m * 60;
+  return String(m).padStart(2, '0') + ':' + s.toFixed(3).padStart(6, '0');
+}
+function fmtClock(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
+}
+const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+const setStyle = (el, k, v) => { if (el.style[k] !== v) el.style[k] = v; };
+
+// ── Session tracking (things SimHub's NR2003 plugin counts that the feed does not carry) ────────────────────
+let S = null;
+function resetSession(key) {
+  S = { key, startMs: performance.now(), lapsLed: {}, leadChanges: 0, leader: -1, leaderLaps: -1, myLaps: -1, myLapStart: 0, myLast: 0, myTimes: [],
+        greenAt: 0, yellowWas: false, yellowEndAt: 0, finalAt: 0, finalWas: false, stateWas: '' };
+}
+resetSession('');
+
+function sessionLabel(d) {
+  const s = String(d.session || '').toLowerCase();
+  if (s === 'testing') return 'TESTING SESSION';
+  if (s === 'practice' || s === 'happy hour') return 'PRACTICE';
+  if (s === 'qualifying') return Number(d.sessionNum) === 1 && /group/i.test(String(d.qualifyType || '')) ? 'GROUP QUALIFY' : 'QUALIFY';
+  if (s === 'race') return 'RACE';
+  return s ? s.toUpperCase() : '';
+}
+
+function isPit(s) {
+  if (!s) return false;
+  if (s.inPit === true || s.onPitRoad === true || s.pitting === true) return true;
+  return [s.status, s.liveStatus, s.pitStatus].some((v) => /\bpit/i.test(String(v == null ? '' : v)));
+}
+function isOut(s) {
+  const st = String(s && s.status || 'running').toLowerCase();
+  return st !== '' && st !== 'running' && !/\bpit/.test(st);
+}
+
+function checkVisibility(d) {
+  if (!d) return false;
+  if (VISIBILITY_MODE === 'always') return true;
+  if (VISIBILITY_MODE === 'in_car') return !!(d.atTrack && d.player && d.player.inCar);
+  return !!d.atTrack;
+}
+
+function render(d) {
+  const now = performance.now();
+  const key = (d.track || '') + '|' + (d.session || '') + '|' + (d.sessionCookie || 0) + '|' + (d.sessionNum != null ? d.sessionNum : '');
+  if (key !== S.key) resetSession(key);
+  const session = String(d.session || '').toLowerCase(), isRace = session === 'race';
+  const state = String(d.sessionState || '').toLowerCase();
+  const standings = (d.standings || []).filter((s) => s && s.carIdx != null).slice().sort((a, b) => (a.position || 999) - (b.position || 999));
+  const me = d.playerCarIdx != null ? d.playerCarIdx : (d.player && d.player.carIdx);
+  const lapTracker = d.lapTracker || {};
+  const lapData = {}; (d.lapData || []).forEach((l) => { lapData[l.carIdx] = l; });
+  const lapsOf = (s) => (d.carLaps && d.carLaps[s.carIdx] != null) ? d.carLaps[s.carIdx] : (s.lap || 0);
+  const lastOf = (s) => (lapData[s.carIdx] && lapData[s.carIdx].lastLap > 0) ? lapData[s.carIdx].lastLap : (s.lastLap || 0);
+  const bestOf = (s) => { const lt = lapTracker[s.carIdx]; return (lt && lt.bestLap > 0) ? lt.bestLap : (s.bestLap || 0); };
+  // session fastest lap (the dashboard's Standings.fastestLap.time)
+  let fastest = d.fastestLap > 0 ? d.fastestLap : 0;
+  if (!fastest) standings.forEach((s) => { const b = bestOf(s); if (b > 0 && (!fastest || b < fastest)) fastest = b; });
+  const same3 = (a, b) => a > 0 && b > 0 && a.toFixed(3) === b.toFixed(3);
+
+  // laps led and lead changes: credited when the leader's lap count goes up (green or yellow), lead change = a new car first at the line
+  if (isRace && standings.length) {
+    const lead = standings[0], ll = lapsOf(lead);
+    if (lead.carIdx !== S.leader && S.leader >= 0 && ll > 0 && state === 'racing') S.leadChanges++;
+    if (lead.carIdx !== S.leader) S.leader = lead.carIdx;
+    if (ll > S.leaderLaps) { if (S.leaderLaps >= 0 && ll > 0) S.lapsLed[lead.carIdx] = (S.lapsLed[lead.carIdx] || 0) + (ll - S.leaderLaps); S.leaderLaps = ll; }
+  }
+
+  // ── rows ──
+  const total = d.lapsTotal > 0 && d.lapsTotal < 32767 ? d.lapsTotal : ((d.lapsComplete || 0) + (d.lapsRemaining || 0));
+  const leaderLaps = standings.length ? lapsOf(standings[0]) : 0;
+  rows.forEach((R, i) => {
+    const s = standings[i];
+    if (!s) { setStyle(R.r, 'display', 'none'); setStyle(R.icon, 'display', 'none'); return; }
+    setStyle(R.r, 'display', '');
+    R.r.classList.toggle('me', s.carIdx === me);
+    set(R.pos, String(i + 1).padStart(2, '0'));
+    set(R.num, String(s.number != null ? s.number : ''));
+    set(R.name, String(s.fullName || s.name || ''));
+    const laps = lapsOf(s); set(R.lap, String(laps));
+    const last = lastOf(s), best = bestOf(s);
+    set(R.last, fmtLap(last)); set(R.best, fmtLap(best));
+    // last lap: green when it is the car's best (yellow-green for you), orchid when it is the session record; best lap: purple (you) / orchid when it is the record
+    setStyle(R.last, 'color', same3(last, best) ? (s.carIdx === me ? 'yellowgreen' : 'green') : same3(last, fastest) ? 'orchid' : '');
+    setStyle(R.best, 'color', same3(best, fastest) ? (s.carIdx === me ? 'purple' : 'orchid') : '');
+    // gap: race only; the leader shows nothing
+    let gap = '';
+    if (isRace && i > 0) {
+      const down = s.lapsDown > 0 ? s.lapsDown : (s.time < 0 ? Math.round(-s.time) : 0);
+      gap = down > 0 ? `-${down} LAP${down > 1 ? 'S' : ''}` : `-${Math.max(0, Number(s.time) || 0).toFixed(2)}`;
+    }
+    set(R.gap, gap);
+    // icon column: OUT, PIT, checkered (finished), fastest lap
+    let icon = '';
+    if (isOut(s)) icon = 'out';
+    else if (isPit(s)) icon = 'pit';
+    else if (isRace && total > 0 && laps >= total && (state === 'checkered' || state === 'cool down' || leaderLaps >= total)) icon = 'chk';
+    else if (same3(best, fastest)) icon = 'fast';
+    if (R.cache.icon !== icon) {
+      R.cache.icon = icon;
+      R.icon.className = 'icon' + (icon ? ' ' + icon : '');
+      R.icon.textContent = icon === 'pit' ? 'PIT' : icon === 'out' ? 'OUT' : '';
+      setStyle(R.icon, 'display', icon ? '' : 'none');
+    }
+  });
+
+  // ── title ──
+  set(document.getElementById('mode'), sessionLabel(d));
+  const logo = logoFor(d.track), logoEl = document.getElementById('logo'), nameEl = document.getElementById('trackname');
+  if (logo) { const src = `simhub/leaderboard/logos/logo_${logo}.png`; if (logoEl.getAttribute('src') !== src) logoEl.setAttribute('src', src); setStyle(logoEl, 'display', ''); set(nameEl, ''); }
+  else { setStyle(logoEl, 'display', 'none'); set(nameEl, String(d.trackName || d.track || '').replace(/_/g, ' ').toUpperCase()); }
+
+  // ── header ──
+  const myIdx = standings.findIndex((s) => s.carIdx === me);
+  set(document.getElementById('pos'), standings.length ? `${myIdx >= 0 ? myIdx + 1 : '-'}/${standings.length}` : '');
+  const meS = myIdx >= 0 ? standings[myIdx] : null;
+  const myLaps = meS ? lapsOf(meS) : (d.player && d.player.playerLapsCompleted) || 0;
+  const unlimited = !(total > 0) || (d.lapsRemaining || 0) >= 10000;
+  const lc = document.getElementById('lapcount'), ltg = document.getElementById('lapstogo');
+  if (unlimited) { set(lc, String(myLaps + 1)); setStyle(lc, 'top', '35px'); setStyle(lc, 'fontSize', '50px'); setStyle(ltg, 'display', 'none'); }
+  else { set(lc, `${Math.min(myLaps + 1, total)} of ${total}`); setStyle(lc, 'top', '13px'); setStyle(lc, 'fontSize', '38px'); setStyle(ltg, 'display', ''); set(ltg, `${Math.max(0, d.lapsRemaining || 0)} to go`); }
+  const tl = document.getElementById('timeleft'), tt = document.getElementById('timetitle');
+  if (session === 'testing') { set(tt, 'TIME'); set(tl, fmtClock((now - S.startMs) / 1000)); }
+  else if (session === 'practice' || session === 'qualifying' || session === 'happy hour') { set(tt, 'TIME LEFT'); set(tl, fmtClock(Math.max(0, d.timeRemaining || 0))); }
+  else { set(tt, ''); set(tl, ''); }
+
+  // flag box, the dashboard's order: race over, 10 s of green at the start / after a yellow, 10 s of final lap, yellow
+  const yellow = String(d.sessionFlag || '').toLowerCase() === 'yellow';
+  if (state === 'racing' && S.stateWas && S.stateWas !== 'racing') S.greenAt = now;
+  if (S.yellowWas && !yellow) S.yellowEndAt = now;
+  const finalLap = isRace && !unlimited && (d.lapsRemaining || 0) < 2 && myLaps + 1 >= total && myLaps > 0;
+  if (finalLap && !S.finalWas) S.finalAt = now;
+  S.stateWas = state; S.yellowWas = yellow; S.finalWas = finalLap;
+  let ft = '', bg = 'transparent', fg = 'transparent';
+  if (state === 'checkered' || state === 'cool down') { ft = 'RACE OVER'; bg = 'white'; fg = 'black'; }
+  else if (S.greenAt && now - S.greenAt < 10000) { ft = 'GREEN FLAG'; bg = 'green'; fg = 'white'; }
+  else if (S.yellowEndAt && now - S.yellowEndAt < 10000 && !yellow) { ft = 'GREEN FLAG'; bg = 'green'; fg = 'white'; }
+  else if (finalLap && now - S.finalAt < 10000) { ft = 'FINAL LAP'; bg = 'white'; fg = 'black'; }
+  else if (yellow) { ft = 'YELLOW FLAG'; bg = 'yellow'; fg = 'black'; }
+  const flag = document.getElementById('flag');
+  set(flag, ft); setStyle(flag, 'background', bg); setStyle(flag, 'color', fg);
+
+  // ── bottom bar: your own laps ──
+  if (myLaps !== S.myLaps) { S.myLaps = myLaps; S.myLapStart = now; }
+  const myLast = meS ? lastOf(meS) : 0;
+  if (myLast > 0 && myLast !== S.myLast) { S.myLast = myLast; S.myTimes.push(myLast); }
+  const myBest = meS ? bestOf(meS) : 0;
+  set(document.getElementById('b-cur'), d.player && d.player.inCar ? fmtLap((now - S.myLapStart) / 1000) : fmtLap(0));
+  set(document.getElementById('b-last'), fmtLap(myLast));
+  set(document.getElementById('b-avg'), S.myTimes.length ? fmtLap(S.myTimes.reduce((a, b) => a + b, 0) / S.myTimes.length) : '');
+  set(document.getElementById('b-best'), fmtLap(myBest || (S.myTimes.length ? Math.min(...S.myTimes) : 0)));
+  // laps led: the feed's own count when the standings carry one (lapsLead / leadLaps, as the championship overlay reads it), else ours
+  const fedLed = meS && (meS.lapsLead !== undefined || meS.leadLaps !== undefined) ? Number(meS.lapsLead ?? meS.leadLaps) || 0 : null;
+  set(document.getElementById('b-led'), String(fedLed != null ? fedLed : (me != null ? (S.lapsLed[me] || 0) : 0)));
+  set(document.getElementById('b-chg'), String(S.leadChanges));
+}
+
+function tickClock() {
+  const t = new Date();
+  set(document.getElementById('b-clock'), String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'));
+}
+tickClock(); setInterval(tickClock, 5000);
+
+function handleMessage(raw) {
+  let d; try { d = JSON.parse(raw); } catch (e) { return; }
+  if (d && d._visibilityMode !== undefined) { VISIBILITY_MODE = d._visibilityMode; return; }
+  if (!d || d.reset === true) { resetSession(''); board.classList.remove('on'); return; }
+  if (!checkVisibility(d)) { board.classList.remove('on'); return; }
+  board.classList.add('on');
+  try { render(d); } catch (e) { console.error('[leaderboard]', e); }
+}
+
+let ws = null;
+function connect() {
+  try { ws = new WebSocket(WS_URL); } catch (e) { setTimeout(connect, 2000); return; }
+  ws.onmessage = (e) => handleMessage(e.data);
+  ws.onclose = () => setTimeout(connect, 2000);
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+window.addEventListener('message', (e) => { if (typeof e.data === 'string') handleMessage(e.data); });
+connect();
+</script>
+</body>
+</html>

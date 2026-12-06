@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamic Track — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page{max-width:1050px;padding-bottom:30px}.stack{display:flex;flex-direction:column;gap:12px}.dt-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dt-field{display:flex;flex-direction:column;gap:5px}.dt-field select{min-width:140px}.path{font:12px Consolas,monospace;overflow-wrap:anywhere;color:var(--dim)}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dt-status{margin-left:auto}.dt-note{font-size:13px;line-height:1.5}.dt-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.dt-heading{margin:0}.pill{border-radius:999px;padding:4px 10px;background:var(--panel2,#202a37);color:var(--text);font-size:12px}.pill.good{color:#58d68d}.pill.bad{color:#ff8585}.pill.wait{color:#f3c96b}.callout{line-height:1.5}.msg{min-height:20px}.muted{line-height:1.45}@media(max-width:700px){.dt-grid{grid-template-columns:1fr}.dt-status{margin-left:0}}
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>🌡️ Dynamic Track Surface</h1><span class="grow"></span>
+    <span class="chip plain" id="header-state">Checking game…</span>
+  </header>
+  <main class="page stack">
+    <section class="card hero"><div class="body stack">
+      <div class="big">Pavement heat, tire response and evolving AI grooves</div>
+      <div class="muted">Cars warm the pavement where their tires travel. The heat fades over time; AI tires respond to it and can choose a different reachable line through a bend when it offers a faster run.</div>
+      <div class="callout info">AIO saves a new game executable in a separate folder and leaves the selected input untouched. The copy becomes the game AIO launches next time. Close NR2003 before creating or restoring a copy.</div>
+      <div id="racelab-warning" class="callout info" hidden>RaceLab keeps its verified game EXE unchanged. AIO starts RaceLab normally, then attaches the Dynamic Track runtime in memory after SpinMod loads. The runtime chains RaceLab's current AI steering callback. If another module has changed a required hook, the attach stops safely and RaceLab still runs.</div>
+      <div id="message" class="msg muted" role="status" aria-live="polite"></div>
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <div class="dt-row"><h2 class="dt-heading">Game executable</h2><span id="compatibility" class="pill wait">Checking compatibility…</span></div>
+      <div id="source-path" class="path">—</div>
+      <div class="actions">
+        <button class="btn" id="choose-source">Choose another executable…</button>
+        <button class="btn" id="open-folder">Open game folder</button>
+        <span class="dt-status muted" id="running-state"></span>
+      </div>
+      <div class="muted dt-note">AIO checks the executable's PE layout and the NR2003 routines this patch needs before offering a save.</div>
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <div class="dt-row"><h2 class="dt-heading">Surface and tire response</h2><span id="copy-state" class="muted"></span></div>
+      <div class="dt-grid">
+        <label class="dt-field"><span>Pavement heating rate</span>
+          <select id="heat-rate" aria-label="Pavement heating rate"><option value="1">1×</option><option value="2">2× — default</option><option value="3">3×</option><option value="4">4×</option><option value="5">5×</option></select>
+          <small class="muted">How much heat each tire pass deposits on the pavement.</small>
+        </label>
+        <label class="dt-field"><span>Pavement cooling rate</span>
+          <select id="cool-rate" aria-label="Pavement cooling rate"><option value="1">1× — default</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="5">5×</option></select>
+          <small class="muted">Higher values make unused grooves cool faster.</small>
+        </label>
+        <label class="dt-field"><span>AI speed-loss ratio</span>
+          <select id="speed-loss" aria-label="AI speed-loss ratio"><option value="1">1×</option><option value="5">5×</option><option value="10">10×</option><option value="15">15× — default</option><option value="20">20×</option><option value="25">25×</option><option value="30">30×</option></select>
+          <small class="muted">Scales the AI target-speed loss when tire heat hurts its response.</small>
+        </label>
+      </div>
+      <div class="muted dt-note">The heat map starts empty for a new or restarted race. The AI compares reachable positions between race.lp and the minrace.lp / maxrace.lp limits on the approach to mapped turns. Heating, cooling, tires, wear, fuel and corner shape affect each choice; the weather temperature alone does not determine a lane.</div>
+      <div class="actions">
+        <button class="btn primary" id="build-copy">Save patched copy and use it in AIO</button>
+        <label class="check"><input type="checkbox" id="use-dynamic"> <span id="use-dynamic-label">Use the saved Dynamic Track copy on the next AIO launch</span></label>
+        <button class="btn" id="restore-copy">Save a restored copy</button>
+      </div>
+      <div id="active-path" class="path"></div>
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <div class="dt-row"><h2 class="dt-heading">Optional corner-entry log</h2><span id="diagnostic-state" class="pill">Off</span></div>
+      <div class="muted dt-note">Record AI steering requests through the first part of each mapped bend to a CSV in the NR2003 game folder. AIO preserves the file when stopping the log by renaming it with a .disabled suffix.</div>
+      <div class="actions"><button class="btn" id="diagnostics">Enable entry log</button><span class="muted">Only change this while NR2003 is closed.</span></div>
+    </div></section>
+  </main>
+
+  <script>
+    (() => {
+      const api = window.shl && window.shl.dynamicTrack;
+      const $ = id => document.getElementById(id);
+      const heat = $('heat-rate'), cool = $('cool-rate'), loss = $('speed-loss');
+      let latest = null, busy = false, saveTimer = 0;
+      const values = () => ({ heating: Number(heat.value), cooling: Number(cool.value), speedLossRatio: Number(loss.value) });
+      const say = (text, bad) => { const n=$('message'); n.textContent=text||''; n.style.color=bad?'#ef7777':''; };
+      const pathText = (el, value) => { el.textContent=value||'—'; el.title=value||''; };
+      function paint(s) {
+        if(!s||typeof s!=='object'){
+          latest=null;
+          $('header-state').textContent='Status unavailable';
+          $('header-state').className='chip warn';
+          say('Dynamic Track did not return a status object. Retrying shortly; if this continues, restart All In One NR2003.',true);
+          return;
+        }
+        latest=s;
+        const src=s.sourceInspection||{}, active=s.activeInspection||{};
+        pathText($('source-path'),s.sourceExe);
+        pathText($('active-path'),s.raceLabActive&&s.enabled ? 'RaceLab launch: verified EXE; Dynamic Track attaches in memory.' : (s.activeExe ? 'AIO launch copy: '+s.activeExe : 'AIO will use the selected NR2003 executable.'));
+        const c=$('compatibility');
+        if(!s.helperAvailable){c.textContent='Patcher unavailable';c.className='pill bad';}
+        else if(src.ok&&src.installed){c.textContent='Saved Dynamic Track copy · '+src.settings.heating+'× heat / '+src.settings.cooling+'× cooling / '+src.settings.speedLossRatio+'× speed loss';c.className='pill good';}
+        else if(src.ok){c.textContent='Compatible NR2003 executable';c.className='pill good';}
+        else {c.textContent=src.message||'Executable not checked';c.className='pill bad';}
+        $('racelab-warning').hidden=!s.raceLabActive;
+        $('header-state').textContent=s.gameRunning?'Close NR2003 to save':'Ready before launch';
+        $('header-state').className='chip '+(s.gameRunning?'warn':'ok');
+        $('running-state').textContent=s.gameRunning?'NR2003 is running — patch and restore are paused.':'';
+        $('copy-state').textContent=s.raceLabActive?(s.injection&&!s.injection.ok?'Last RaceLab attach failed: '+s.injection.message:(s.injection&&s.injection.ok?'RaceLab live attach completed. Rate changes apply on the next launch.':s.enabled?'Live RaceLab integration is enabled. Rate changes apply on the next launch.':'Enable to attach after RaceLab loads SpinMod.')):(s.enabled?'Dynamic Track is selected for the next AIO launch.':(active.installed?'A patched copy is available but turned off.':'Settings apply when you save a patched copy.'));
+        $('build-copy').textContent=s.raceLabActive?(s.enabled?'Apply settings for next RaceLab launch':'Enable Dynamic Track with RaceLab'):'Save patched copy and use it in AIO';
+        $('use-dynamic-label').textContent=s.raceLabActive?'Use live Dynamic Track with RaceLab on the next launch':'Use the saved Dynamic Track copy on the next AIO launch';
+        $('use-dynamic').checked=!!s.enabled;
+        if(document.activeElement!==heat)heat.value=String(s.settings?.heating||2);
+        if(document.activeElement!==cool)cool.value=String(s.settings?.cooling||1);
+        if(document.activeElement!==loss)loss.value=String(s.settings?.speedLossRatio||15);
+        const canPatch=!!(s.helperAvailable&&src.ok&&!s.gameRunning&&!s.busy);
+        $('build-copy').disabled=!canPatch||!!(s.raceLabActive&&s.gameRunning);
+        $('use-dynamic').disabled=!!s.busy||(!s.enabled&&!s.patchedExe&&!s.raceLabActive)||(!!s.gameRunning&&!s.enabled);
+        $('restore-copy').disabled=!!s.gameRunning||!!s.busy||!(src.installed||active.installed||s.patchedExe);
+        $('choose-source').disabled=!!s.busy;
+        $('diagnostic-state').textContent=s.diagnostics?'On':'Off';
+        $('diagnostic-state').className='pill '+(s.diagnostics?'good':'');
+        $('diagnostics').textContent=s.diagnostics?'Stop entry log':'Enable entry log';
+        $('diagnostics').disabled=!!s.gameRunning||!!s.busy;
+      }
+      async function refresh() {
+        if(!api||busy)return;
+        try { paint(await api.state()); } catch(e) { say(e.message||String(e),true); }
+      }
+      async function saveRates() {
+        if(!api)return;
+        clearTimeout(saveTimer); saveTimer=setTimeout(async()=>{
+          try { const r=await api.setSettings(values()); if(!r.ok)say(r.message,true); }
+          catch(e){say(e.message||String(e),true);}
+        },180);
+      }
+      [heat,cool,loss].forEach(el=>el.addEventListener('change',saveRates));
+      $('choose-source').addEventListener('click',async()=>{
+        if(!api)return; busy=true; try { const r=await api.chooseSource(); if(r.canceled)return; if(!r.ok){say(r.message,true);return;} paint(r.state);say('Executable selected. Check the compatibility result before saving.',false); } catch(e){say(e.message||String(e),true);} finally{busy=false;}
+      });
+      $('build-copy').addEventListener('click',async()=>{
+        if(!api)return; busy=true; $('build-copy').disabled=true; say(latest?.raceLabActive?'Saving live RaceLab settings…':'Checking compatibility and saving a new executable…',false);
+        try { const saved=await api.setSettings(values()); if(!saved.ok)throw new Error(saved.message); const r=latest?.raceLabActive?await api.setEnabled(true):await api.patch(values()); if(r.canceled)return; if(!r.ok)throw new Error(r.message); paint(r.state);say(r.message||'Settings saved for the next RaceLab launch.',false); }
+        catch(e){say(e.message||String(e),true);} finally{busy=false;refresh();}
+      });
+      $('use-dynamic').addEventListener('change',async()=>{
+        if(!api)return; const wanted=$('use-dynamic').checked; busy=true;
+        try { const r=await api.setEnabled(wanted); if(!r.ok){say(r.message,true);$('use-dynamic').checked=!wanted;} else {paint(r.state);say(wanted?'Dynamic Track selected for the next AIO launch.':'Dynamic Track turned off for the next AIO launch.',false);} }
+        catch(e){say(e.message||String(e),true);$('use-dynamic').checked=!wanted;} finally{busy=false;refresh();}
+      });
+      $('restore-copy').addEventListener('click',async()=>{
+        if(!api)return; busy=true; $('restore-copy').disabled=true; say('Restoring the saved input into a new executable…',false);
+        try { const r=await api.restore(); if(r.canceled)return; if(!r.ok)throw new Error(r.message); paint(r.state);say(r.message,false); }
+        catch(e){say(e.message||String(e),true);} finally{busy=false;refresh();}
+      });
+      $('diagnostics').addEventListener('click',async()=>{
+        if(!api||!latest)return; busy=true;
+        try { const r=await api.setDiagnostics(!latest.diagnostics); if(!r.ok)throw new Error(r.message); say(r.message,false); }
+        catch(e){say(e.message||String(e),true);} finally{busy=false;refresh();}
+      });
+      $('open-folder').addEventListener('click',()=>api?.openFolder());
+      if(!api){say('Dynamic Track controls are not available in this app build.',true);return;}
+      refresh(); setInterval(refresh,5000);
+    })();
+  </script>
+</body>
+</html>

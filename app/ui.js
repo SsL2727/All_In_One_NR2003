@@ -6,7 +6,8 @@
     get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* private window / blocked: the page works without it */ } },
   };
-  const tabKey = 'ui-tab:' + (location.pathname || '').split('/').pop();
+  // one remembered tab per page and per part of it (racelab.html?only=tires is its own section on the home page)
+  const tabKey = 'ui-tab:' + (location.pathname || '').split('/').pop() + (location.search || '');
   const themeKey = 'aio-theme';
   function initTheme() {
     const set = (v) => { document.body.dataset.theme = v; store.set(themeKey, v); };
@@ -23,7 +24,8 @@
 
   function showTab(name) {
     const tabs = [...document.querySelectorAll('.tabs .tab[data-tab]')], panels = [...document.querySelectorAll('.tabpanel[data-panel]')];
-    if (!tabs.some(t => t.dataset.tab === name)) name = tabs[0] && tabs[0].dataset.tab;
+    const shown = tabs.filter(t => t.style.display !== 'none');      // a page showing only some of its tabs (?only=) never opens a hidden one
+    if (!shown.some(t => t.dataset.tab === name)) name = (shown[0] || tabs[0]) && (shown[0] || tabs[0]).dataset.tab;
     tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name ? 'true' : 'false'));
     panels.forEach(p => p.classList.toggle('on', p.dataset.panel === name));
     store.set(tabKey, name);
@@ -34,6 +36,12 @@
   function initTabs() {
     const tabs = document.querySelectorAll('.tabs .tab[data-tab]');
     if (!tabs.length) return;
+    // page.html?only=a,b: just those tabs (each part of a mod is its own section on the home page); one tab: no tab bar
+    const only = (new URLSearchParams(location.search).get('only') || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (only.length && [...tabs].some(t => only.includes(t.dataset.tab))) {
+      tabs.forEach(t => { if (!only.includes(t.dataset.tab)) t.style.display = 'none'; });
+      if (only.length === 1) { const bar = tabs[0].closest('.tabs'); if (bar) bar.style.display = 'none'; }
+    }
     tabs.forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab)));
     document.addEventListener('click', (e) => { const g = e.target.closest && e.target.closest('[data-goto]'); if (g) { e.preventDefault(); showTab(g.dataset.goto); } });
     showTab(store.get(tabKey) || tabs[0].dataset.tab);

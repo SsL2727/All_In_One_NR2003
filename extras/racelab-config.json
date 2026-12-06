@@ -1,0 +1,61 @@
+// ================================================================================
+// RaceLab Feature Configuration - AllInOne_NR2003 Project
+// This file configures the modified RaceLab features at runtime
+// ================================================================================
+
+{
+  "version": 1,
+  "features": {
+    // FEATURE 1: Protected Lines Stay On For Whole Race
+    // When true, AI teammates/allies will stay together for the entire race
+    // instead of being reset after cautions or pace car periods
+    "protectedLinesStayOn": true,
+    
+    // FEATURE 2: AI Aggression on Superspeedways with Projected Line
+    // When enabled, AI passes more aggressively on superspeedways (Daytona, Talladega)
+    // when the Projected Line broadcast overlay is active.
+    //
+    // Options:
+    // - "aggressive" = More passing attempts (1.5x multiplier)
+    // - "normal" = Standard AI passing behavior
+    // - "disabled" = No special aggression boost
+    "superspeedwayAggression": "aggressive",
+    
+    // FEATURE 3: Random Lane Speed Boosts
+    // When enabled, lane speed boosts vary between 80-100% with variable frequency
+    // instead of being fixed at exactly 120%. This adds more realism.
+    //
+    // Options:
+    // - "random" = Variable speed boosts (80-100%, random timing)
+    // - "fixed" = Fixed 120% boost, consistent frequency
+    // - "disabled" = Lane speed boosts are not modified
+    "randomSpeedBoosts": "random",
+    
+    // Optional: Custom values for advanced users
+    "advancedOptions": {
+      // Speed boost range (80-100 is default)
+      "speedBoostMinPercent": 80,
+      "speedBoostMaxPercent": 100,
+      
+      // AI aggression multiplier on superspeedways
+      // Normal = 1.0, Aggressive = 1.5, Defensive = 0.5
+      "aiAggressionMultiplier": 1.5,
+      
+      // Whether to apply superspeedway aggression boost
+      "enableSuperspeedwayBoost": true
+    }
+  },
+  
+  // When true, this configuration will be loaded automatically when the app starts
+  // This allows users to enable/disable features via a config file instead of 
+  // modifying source code.
+  "autoLoad": true,
+  
+  // Configuration metadata for users
+  "metadata": {
+    "author": "All In One NR2003 Project",
+    "description": "RaceLab modifications: Protected Lines, AI Superspeedway Aggression, Random Speed Boosts",
+    "license": "GPL-3.0",
+    "lastModified": "2026-11-25"
+  }
+}

@@ -3,13 +3,17 @@
 // game started for RaceLab runs under one of those names. Every mod that finds the game by name looks for all of them.
 'use strict';
 const path = require('path');
+const fs = require('fs');
 
 const RACELAB_EXES = ['NR2003_RaceLabV2.exe', 'NR2003_MS.exe'];
 
 // the exe All In One NR2003 starts: RaceLab's chosen game build when RaceLab is on and one is picked, else the configured exe
 function launchExe(config) {
   const c = config || {};
+  const dynamic = c.dynamicTrack || {};
   const rl = c.raceLab || {};
+  if (rl.enabled && dynamic.liveRaceLab && rl.gameExe && c.nr2003_exe) return path.join(path.dirname(c.nr2003_exe), path.basename(rl.gameExe));
+  if (dynamic.launchExe && fs.existsSync(dynamic.launchExe)) return dynamic.launchExe;
   if (rl.enabled && rl.gameExe && c.nr2003_exe) return path.join(path.dirname(c.nr2003_exe), path.basename(rl.gameExe));
   return c.nr2003_exe || '';
 }
@@ -21,6 +25,8 @@ function names(config) {
   const add = (n) => { if (n && !out.some(o => o.toLowerCase() === n.toLowerCase())) out.push(n); };
   add(c.nr2003_exe ? path.basename(c.nr2003_exe) : 'NR2003.exe');
   add(path.basename(launchExe(c)));
+  const dynamic = c.dynamicTrack || {};
+  for (const file of [dynamic.sourceExe, dynamic.patchedExe, dynamic.restoredExe, dynamic.launchExe]) if (file) add(path.basename(file));
   for (const n of RACELAB_EXES) add(n);
   return out;
 }

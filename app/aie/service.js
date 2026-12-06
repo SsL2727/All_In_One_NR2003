@@ -7,6 +7,8 @@
 // Special Modes and Awareness are ported from AI Enhanced and run here when enabled.
 //
 // Can run alongside AI Enhanced.exe, with independent priority choices for stats, race lines and INI settings.
+// Since 1.0.71 this is All In One NR2003's AI Enhanced (opts.builtin() true): the original program is no longer started. Each special
+// mode and the grip / rubber parts run only while AI Ownership gives their aspect to AI Enhanced (opts.owner).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -49,11 +51,13 @@ const DEFAULTS = {
   applyLapData: false,                             // also write a preset's lap lines into the game (they can differ from the track's own files: the Michigan preset puts minrace up to 7 m further out in the turns)
   priority: { stats: 'steelfire', raceLine: 'steelfire', ini: 'steelfire' },
   host: { enabled: false, exe: '' },               // start the original AI Enhanced.exe (minimized) with NR2003 instead of the built-in copy
-  modules: { sideDraft: { enabled: false, opts: {} }, tandem: { enabled: false, opts: {} }, longRun: { enabled: false, opts: {} }, multigroove: Object.assign({ enabled: false }, MG_DEFAULT), awareness: { enabled: false, opts: {} }, selfSpins: { enabled: false, opts: {} } },   // Special Modes that are built in
+  modules: { sideDraft: { enabled: false, opts: {} }, tandem: { enabled: false, opts: {} }, longRun: { enabled: false, opts: {} }, multigroove: Object.assign({ enabled: false }, MG_DEFAULT), awareness: { enabled: false, opts: {} }, selfSpins: { enabled: false, opts: {} }, singlePack: { enabled: false, opts: {} }, pitAdjust: { enabled: false, opts: {} } },   // Special Modes that are built in
   triggers: { enabled: false, items: [] },
   ini: {},                                         // INI Files tab: papy_ai parameter name -> value to hold in the game
 };
 
+// each special mode's AI Ownership aspect (aie/control.js uses the same ones)
+const MODULE_ASPECT = { sideDraft: 'sideDraft', tandem: 'bumpDraft', longRun: 'longRun', multigroove: 'grooves', awareness: 'awareness', selfSpins: 'selfSpins', singlePack: 'packStrategy', pitAdjust: 'pitVariation' };
 const round2 = (x) => Math.round(x * 100) / 100;
 const cloneJson = (v) => JSON.parse(JSON.stringify(v));
 function cloneLapSource(src) {
@@ -178,6 +182,16 @@ class AiEnhancedService {
   }
 
   _exePath() { return this.opts.getConfig().nr2003_exe || ''; }
+  _builtin() { try { return !!(this.opts.builtin && this.opts.builtin()); } catch (e) { return false; } }
+  // AI Ownership: an aspect runs here only while it belongs to AI Enhanced (no owner function: everything runs, as in the tests)
+  _owns(aspect) { try { return !this.opts.owner || this.opts.owner(aspect) === 'aie'; } catch (e) { return true; } }
+  // the special modes as they run: each switched off while its AI Ownership aspect belongs to another app or to NR2003
+  _ownedModules(mods) {
+    const out = {};
+    for (const [k, v] of Object.entries(mods)) out[k] = MODULE_ASPECT[k] && v && v.enabled && !this._owns(MODULE_ASPECT[k]) ? Object.assign({}, v, { enabled: false }) : v;
+    return out;
+  }
+  _ownKey() { return ['trackGrip', 'rubber', ...Object.values(MODULE_ASPECT)].map(a => (this._owns(a) ? 1 : 0)).join(''); }
   _exeName() { return gameExe.names(this.opts.getConfig()); }
 
   cfg() {
@@ -199,7 +213,8 @@ class AiEnhancedService {
       c.aie.modules.tandem.enabled = false;
       this.compatWarning = 'MultiGroove and Tandem Drafting cannot run together; MultiGroove has priority, so Tandem Drafting was turned off.';
     }
-    c.aie.host.enabled = false; c.aie.enabled = false;      // All In One NR2003 uses the original AI Enhanced, not the built-in engine                  // All In One NR2003 never starts the original exe
+    c.aie.host.enabled = false;                       // All In One NR2003 never starts the original exe from here
+    if (!this._builtin()) c.aie.enabled = false;      // the original AI Enhanced program is chosen instead of the built-in engine
     if (!c.aie.host.exe && !this._hostLooked) {       // the original exe is usually in the game folder
       this._hostLooked = true;
       try { const d = path.dirname(c.nr2003_exe || ''); const f = fs.readdirSync(d).find(n => /^ai enhanced.*\.exe$/i.test(n)); if (f) c.aie.host.exe = path.join(d, f); } catch (e) { /* not there */ }
@@ -233,15 +248,21 @@ class AiEnhancedService {
     const c = this.cfg();
     const r = Object.assign({}, c.rubber);
     if (c.random.enabled && this.rolled) { r.rate = this.rolled.rate; r.gripMult = this.rolled.gripMult; }
-    this.env.setSettings({ envGrip: c.envGrip, rubber: r });
+    // grip and rubber are two AI Ownership aspects: off (no change to the cars) while another app or NR2003 owns them
+    if (!this._owns('rubber')) r.active = false;
+    this._appliedOwnKey = this._ownKey();
+    this.env.setSettings({ envGrip: this._owns('trackGrip') ? c.envGrip : { base: 1, maxrace: 1, minrace: 1 }, rubber: r });
   }
 
   setConfig(patch) {
     const c = this.cfg();
     const p = patch || {};
+    const lapWasOn = !!c.applyLapData;
     for (const k of ['enabled', 'dryRun', 'autoPreset', 'applyLapData']) if (k in p) c[k] = !!p[k];
     if ('applyLapData' in p && !c.applyLapData && this.lines) { try { if (this.attached && this.shadow.passthrough) restoreLapLines(this.shadow, this.lines); } catch (e) { /* game gone */ } this.lapLines = null; this.lapSliders = null; this.lapTargets = null; this.lapNote = ''; }
-    if ('applyLapData' in p && c.applyLapData && this.activePreset) this.applyPreset(this.activePreset.id, 'lap lines switched on');
+    // only when the switch really turns on (1.0.89): Track Settings loads a saved set with applyLapData already on, and re-applying the
+    // whole preset then put its INI values back over yours
+    if ('applyLapData' in p && c.applyLapData && !lapWasOn && this.activePreset) this.applyPreset(this.activePreset.id, 'lap lines switched on');
     if (p.host && typeof p.host === 'object') { if ('enabled' in p.host) c.host.enabled = !!p.host.enabled; if (typeof p.host.exe === 'string') c.host.exe = p.host.exe; }
     if (p.priority && typeof p.priority === 'object') for (const k of ['stats', 'raceLine', 'ini']) if (['steelfire', 'original'].includes(p.priority[k])) c.priority[k] = p.priority[k];
     for (const k of ['envGrip', 'rubber', 'random']) if (p[k] && typeof p[k] === 'object') Object.assign(c[k], p[k]);
@@ -893,10 +914,11 @@ class AiEnhancedService {
   _slow() {
     const m = this.shadow;
     const cfg = this.cfg();
+    if (this._appliedOwnKey !== this._ownKey()) { this.applyConfig(); this.log('AI Ownership changed: grip ' + (this._owns('trackGrip') ? 'on' : 'off') + ', rubber ' + (this._owns('rubber') ? 'on' : 'off') + '; special modes follow their aspects'); }
     const eff = Object.assign({}, cfg.ini);
     const auto = new Set();
     const tandem = cfg.modules.tandem;
-    if (tandem.enabled && tandem.opts.optimizeIni !== false) {
+    if (tandem.enabled && this._owns('bumpDraft') && tandem.opts.optimizeIni !== false) {
       const optimized = { ai_drafting_distance: 0, yaw_accel_k1: 1, yaw_accel_k2: 1, ai_dlat_pad: 1.1, ai_drag_modifier: 1.15 };
       Object.assign(eff, optimized);
       for (const k of Object.keys(optimized)) auto.add(k);
@@ -955,6 +977,14 @@ class AiEnhancedService {
       activePreset: this.activePreset ? cloneJson(this.activePreset) : null,
       grid: this.env.grid ? { w: this.env.grid.w, h: this.env.grid.h, off: this.env.grid.off, data: Array.from(this.env.grid.data) } : null,
     };
+  }
+
+  // the settings to keep (Track Settings' saved sets): once a lap trigger has fired, the pre-race values it will put back, not the
+  // trigger preset's (1.0.89: a 'Chaos' trigger at 1 to go was saved as the track's own INI values and loaded at every visit)
+  settingsToKeep() {
+    const c = this.cfg(), b = this.triggerBaseline, rt = this.triggerRuntime;
+    if (!b || !rt || !(rt.scheduled || []).some(t => t.fired)) return c;
+    return Object.assign({}, c, { envGrip: b.envGrip, rubber: b.rubber, ini: b.ini, modules: b.modules, applyLapData: b.applyLapData });
   }
 
   _restoreTriggerBaseline(reason = 'trigger reset') {
@@ -1052,8 +1082,28 @@ class AiEnhancedService {
 
   // AI Enhanced's Lap File Editor works on its base lines (canonical scale) and a lateral per shown line; speeds show in MPH at today's
   // opponent strength and ai_line_modifier (canonical speed x scale x 80.52984). Sliders run 0 (maxrace) .. 1 (minrace).
-  getEditorState() {
-    if (!this.lines) return { ready: false, track: this.track, error: this.linesError || 'Wait for NR2003 to load the track lap lines.' };
+  // the track's walls for the editor (trackgeom/ptf.js, from the track's own geometry): { lo, hi } per point (null where none), or a note
+  _editorWalls(dir, minLat, maxLat) {
+    try {
+      const w = require('../trackgeom/ptf').editorWalls(dir, minLat, maxLat, path.join(this.opts.userData, 'walls'));
+      if (!w) return { lo: null, hi: null, note: 'No wall data: the geometry of the track (.ptf in its .dat) could not be read.' };
+      if (!w.trusted) return { lo: null, hi: null, note: 'No wall data: ' + w.note + '.' };
+      const arr = (a) => Array.from(a, v => (Number.isFinite(v) ? v : null));
+      return { lo: arr(w.lo), hi: arr(w.hi), note: w.note + (w.foundHi ? '' : '; no wall within 25 m on the inside (apron and grass)') + '.' };
+    } catch (e) { return { lo: null, hi: null, note: 'No wall data: ' + e.message }; }
+  }
+  // a track's lap files read from its folder, for looking at (and at its walls) while NR2003 is closed: nothing can be applied then
+  _offlineEditor(folder) {
+    const exe = this._exePath(), dir = folder && exe ? path.join(path.dirname(exe), 'tracks', folder) : '';
+    const disk = dir ? require('./lines').readDisk(dir) : null;
+    if (!disk) return { ready: false, offline: true, track: folder || '', error: folder ? 'No race.lp / minrace.lp / maxrace.lp in tracks/' + folder + '.' : 'Start NR2003 and load a track, or pick a track folder to look at.' };
+    const n = Math.min(disk.race.count, disk.minrace.count, disk.maxrace.count), base = {}, lat = {};
+    for (const name of LINE_NAMES) { const d = disk[name]; base[name] = { lat: Array.from(d.lat.subarray(0, n)), f0: Array.from(d.f0.subarray(0, n)), f2: new Array(n).fill(0) }; lat[name] = base[name].lat.slice(); }
+    return { ready: true, offline: true, track: folder, n, mph: 0, dryRun: true, attached: false, sliders: { minrace: 1, race: 0.5, maxrace: 0 }, rubber: false, base, lat,
+      walls: this._editorWalls(dir, base.minrace.lat, base.maxrace.lat) };
+  }
+  getEditorState(folder) {
+    if (!this.lines) return folder ? this._offlineEditor(String(folder)) : { ready: false, track: this.track, error: this.linesError || 'Wait for NR2003 to load the track lap lines, or pick a track folder to look at.' };
     const L = this.lines, n = Math.min(L.race.count, L.minrace.count, L.maxrace.count);
     const { base, now } = this._lapBase(n);
     const col = (rec, k) => Array.from({ length: n }, (_, p) => rec[p * 7 + k]);
@@ -1061,8 +1111,9 @@ class AiEnhancedService {
     for (const name of LINE_NAMES) { out.base[name] = { lat: col(base[name], 3), f0: col(base[name], 0), f2: col(base[name], 2) }; out.lat[name] = Array.from(this._lapTargetLat(name, base, n)); }
     const sl = Object.assign({ race: 50, minrace: 100, maxrace: 0 }, this.lapSliders || {});
     return {
-      ready: true, track: this.track, n, mph: now.x * 80.52984, dryRun: this.cfg().dryRun !== false, attached: this.attached,
+      ready: true, track: this.track, n, mph: now.x * 80.52984, dryRun: this.cfg().dryRun !== false, attached: this.attached, savedEdits: this.hasSavedEdits(),
       sliders: { minrace: sl.minrace / 100, race: sl.race / 100, maxrace: sl.maxrace / 100 }, rubber: !!(this.env.grid && this.env.rubber && this.env.rubber.active), ...out,
+      walls: this.trackDir ? this._editorWalls(this.trackDir, out.base.minrace.lat, out.base.maxrace.lat) : { lo: null, hi: null, note: 'No wall data: the track folder is not known.' },
     };
   }
 
@@ -1093,7 +1144,59 @@ class AiEnhancedService {
     this.lapSliders = { race: Math.round(Number(s.race ?? 0.5) * 100), minrace: Math.round(Number(s.minrace ?? 1) * 100), maxrace: Math.round(Number(s.maxrace ?? 0) * 100) };
     const c = this.cfg(); c.applyLapData = true; this.opts.getConfig().aie = c; this.opts.saveConfig();
     this._applyLapLines();
-    this.log(`lap editor: Save && Close (${n} points per line)`);
+    this._keepEdits();
+    this.log(`lap editor: Save && Close (${n} points per line) - kept for ${this.track}`);
+    return this.getEditorState();
+  }
+
+  // Lap editor changes are kept per track (userData/aie/lapedits/<track>.json): they come back at every load of that track, and a lap
+  // trigger's restore (restart, triggers switched off) puts them back instead of the lines from before the edit
+  _editsPath(track) {
+    const safe = String(track || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '_');
+    return safe && this.opts.userData ? path.join(this.opts.userData, 'aie', 'lapedits', safe + '.json') : '';
+  }
+  _keepEdits() {
+    if (this.triggerBaseline) {
+      const b = this.triggerBaseline;
+      b.applyLapData = true; b.lapLines = cloneLapSource(this.lapLines);
+      b.lapSliders = this.lapSliders ? cloneJson(this.lapSliders) : null; b.lapTargets = this.lapTargets ? cloneJson(this.lapTargets) : null;
+    }
+    const p = this._editsPath(this.track);
+    if (!p) return;
+    try {
+      const ll = this.lapLines, lines = {};
+      if (ll) for (const n of LINE_NAMES) if (ll[n]) lines[n] = { count: ll[n].count, length: ll[n].length, rec: Array.from(ll[n].rec) };
+      const data = { version: 1, track: this.track, savedAt: new Date().toISOString(),
+        lapLines: ll ? Object.assign({ version: ll.version, scale: ll.scale }, lines) : null, lapTargets: this.lapTargets || null, lapSliders: this.lapSliders || null };
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, JSON.stringify(data));
+    } catch (e) { this.log('lap editor: could not keep the changes: ' + e.message); }
+  }
+  _loadEdits(track) {
+    const p = this._editsPath(track);
+    if (!p || !fs.existsSync(p)) return false;
+    try {
+      const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const ll = d.lapLines ? cloneLapSource(d.lapLines) : null;
+      if (ll && d.lapLines.version === undefined) delete ll.version;
+      if (ll && d.lapLines.scale === undefined) delete ll.scale;
+      if (!ll && !d.lapTargets && !d.lapSliders) return false;
+      this.lapLines = ll; this.lapTargets = d.lapTargets || null; this.lapSliders = d.lapSliders || null;
+      const c = this.cfg();
+      if (!c.applyLapData) { c.applyLapData = true; this.opts.getConfig().aie = c; this.opts.saveConfig(); }
+      this.log(`lap editor: your saved changes for ${track} (${d.savedAt || 'earlier'}) will be written when the lap lines are found`);
+      return true;
+    } catch (e) { this.log('lap editor: saved changes for ' + track + ' could not be read: ' + e.message); return false; }
+  }
+  hasSavedEdits() { const p = this._editsPath(this.track); return !!(p && fs.existsSync(p)); }
+  // "Use the track's own lines": forget the kept changes for this track and put the game's lines back
+  forgetEdits() {
+    const p = this._editsPath(this.track);
+    try { if (p && fs.existsSync(p)) fs.unlinkSync(p); } catch (e) { /* keep going */ }
+    this.lapLines = null; this.lapSliders = null; this.lapTargets = null; this.lapNote = '';
+    if (this.triggerBaseline) { this.triggerBaseline.lapLines = null; this.triggerBaseline.lapSliders = null; this.triggerBaseline.lapTargets = null; }
+    if (this.lines) { try { if (this.attached && this.shadow.passthrough) restoreLapLines(this.shadow, this.lines); } catch (e) { /* game gone */ } }   // (env.setLines would wipe the rubber)
+    this.log(`lap editor: changes for ${this.track || 'this track'} forgotten; the track's own lines are back`);
     return this.getEditorState();
   }
 
@@ -1112,6 +1215,7 @@ class AiEnhancedService {
     this.lapTargets = targets;
     const c = this.cfg(); c.applyLapData = true; this.opts.getConfig().aie = c; this.opts.saveConfig();
     this._applyLapLines();
+    this._keepEdits();
     this.log(`Load Lap File: ${path.basename(r.filePaths[0])} into ${name}`);
     return this.getEditorState();
   }
@@ -1188,6 +1292,7 @@ class AiEnhancedService {
     const e = this.presets.forTrack(name, c.trackPresets, c.autoPreset);
     if (e) this.applyPreset(e.id, 'loaded for this track');
     else { this.activePreset = null; this.presetNote = ''; }
+    this._loadEdits(name);                                // your lap editor changes win over a track preset's lines
   }
 
   // the game's lap lines show up some seconds after the session starts; scan for them in the background and retry
@@ -1254,7 +1359,7 @@ class AiEnhancedService {
       this.cars[i] = dlong === null ? null : { valid: true, dlong, dlat, speed, laps: m.readU16 ? m.readU16(A.Laps + rc * A.Ocd) : 0, moving: speed > 0.05 };
     }
     const E = this.env.step(this.cars, dt, { layRubber: this.session !== 3 });
-    const mcfg = this.cfg().modules;
+    const mcfg = this._ownedModules(this.cfg().modules);
     // AI Enhanced's caution (FUN_0044d3e0, tested only while a race-line mode is on): the pace car is on the racing surface. Then the race-line
     // modes stand still and the game's line goes back; the grip / power modes keep running.
     const caution = !!((mcfg.multigroove.enabled || mcfg.awareness.enabled || mcfg.selfSpins.enabled) && this.lines && this._paceOnTrack());
@@ -1291,6 +1396,7 @@ class AiEnhancedService {
   // what we last wrote
   _writeBytes() {
     const m = this.shadow, f = this.factors;
+    const SB = require('../statbytes');     // the game's own values, shared with Draft Lines: never a boost on another writer's boost
     if (this.originalAieRunning && this.cfg().priority.stats === 'original') { this._restoreStatBytes(); return; }
     if (this.shadow.passthrough) this._statsAt = Date.now();        // writing into the game (Draft Lines then leaves the engine byte to this)
     let touched = 0;
@@ -1302,11 +1408,13 @@ class AiEnhancedService {
       const o = this.orig[i] || (this.orig[i] = [0, 0, 0]), l = this.last[i] || (this.last[i] = [null, null, null]);
       const fac = [f[i].f0, f[i].f1, f[i].f2];
       for (let k = 0; k < 3; k++) {
-        if (cur[k] === 0) { l[k] = null; o[k] = 0; continue; }          // no such car
-        if (l[k] === null || cur[k] !== l[k]) o[k] = cur[k];             // the game's value (it rewrites these every ~18 ms)
+        const addr = s + OFF[k];
+        if (cur[k] === 0) { l[k] = null; o[k] = 0; SB.forget(addr); continue; }          // no such car
+        o[k] = SB.base(addr, cur[k]);                                    // the game's value (it rewrites these every ~18 ms), never Draft Lines' boosted one
         const target = scaleByte(o[k], fac[k]);
-        if (target !== cur[k]) { m.writeBytes(s + OFF[k], [target]); l[k] = target; touched++; }      // (AI Enhanced writes all; an equal byte needs none)
-        else l[k] = (target === o[k]) ? null : target;
+        if (target !== cur[k]) { m.writeBytes(addr, [target]); touched++; }      // (AI Enhanced writes all; an equal byte needs none)
+        l[k] = (target === o[k]) ? null : target;
+        if (this.shadow.passthrough) SB.wrote(addr, target, o[k]);
       }
     }
     this.touched = touched;
@@ -1323,7 +1431,7 @@ class AiEnhancedService {
     if (this.originalAieRunning && this.cfg().priority.stats === 'original') { this._restorePlayer(); return; }
     if (!this.player.cache && !this.player.capture(this.shadow)) return;
     const f = this.factors[NCARS - 1];
-    if (f && this.player.write(this.shadow, f.f0, f.f1, this._playerBases())) this.playerWritten = true;
+    if (f) this.playerWritten = this.player.write(this.shadow, f.f0, f.f1, this._playerBases());   // false again once your factors are back at 1
   }
   _restorePlayer() {
     if (!this.playerWritten) return;
@@ -1351,7 +1459,7 @@ class AiEnhancedService {
         for (let k = 0; k < 3; k++) {
           if (l[k] === null || !o[k]) continue;
           const a = s + OFF[k];
-          if (m.readU8(a) === l[k]) m.writeBytes(a, [o[k]]);
+          if (!require('../statbytes').restore(a, (x) => m.readU8(x), (x, v) => m.writeBytes(x, [v])) && m.readU8(a) === l[k]) m.writeBytes(a, [o[k]]);
         }
       }
     } catch (e) { /* game gone */ }
@@ -1376,6 +1484,9 @@ class AiEnhancedService {
       pendingWrites: { count: this.shadow.count, recent: this.shadow.recent.slice(-4) }, log: this.logTail.slice(-30),
       originalAieRunning: !!this.originalAieRunning,
       pitLane: this.getPitLaneState(),
+      builtin: this._builtin(),
+      // AI Ownership: who has each special mode's aspect, and grip / rubber ('aie' = AI Enhanced runs it)
+      owners: Object.fromEntries([...Object.entries(MODULE_ASPECT), ['envGrip', 'trackGrip'], ['rubber', 'rubber']].map(([k, a]) => { let o = 'aie'; try { o = this.opts.owner ? this.opts.owner(a) || 'aie' : 'aie'; } catch (e) { /* keep */ } return [k, o]; })),
     };
   }
 
@@ -1466,6 +1577,13 @@ class AiEnhancedService {
     ipcMain.handle('aie:set-track-preset', (e, track, id) => this.setTrackPreset(track, id));
     ipcMain.handle('aie:roll', () => { this.roll('re-roll'); return this.getState(); });
     ipcMain.handle('aie:clean-rubber', () => { this.env.clearRubber(); this.log('rubber cleared from the track'); return true; });
+    ipcMain.handle('aie:editor-state', (e, folder) => this.getEditorState(folder));
+    ipcMain.handle('aie:editor-apply', (e, edit) => this.applyEditor(edit));
+    ipcMain.handle('aie:editor-forget', () => this.forgetEdits());
+    ipcMain.handle('aie:editor-rubber', () => this.getEditorRubber());
+    ipcMain.handle('aie:editor-load-line', async (e, name) => this.importEditorLine(dialog, name));
+    ipcMain.handle('aie:editor-save-line', async (e, name) => this.exportEditorLine(dialog, name));
+    ipcMain.handle('aie:editor-tracks', () => { try { return fs.readdirSync(path.join(path.dirname(this._exePath()), 'tracks'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort((a, b) => a.localeCompare(b)); } catch (e) { return []; } });
     ipcMain.handle('aie:import-preset', async () => {
       if (!dialog) return null;
       const r = await dialog.showOpenDialog({ title: 'Import an AI Enhanced preset', filters: [{ name: 'AI Enhanced presets', extensions: ['nrpreset', 'json'] }], properties: ['openFile', 'multiSelect'] });
@@ -1477,4 +1595,4 @@ class AiEnhancedService {
   }
 }
 
-module.exports = { AiEnhancedService, DEFAULTS, A };
+module.exports = { AiEnhancedService, DEFAULTS, A, MODULE_ASPECT };

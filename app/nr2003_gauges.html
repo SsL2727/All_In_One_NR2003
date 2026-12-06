@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+<script src="perf-shim.js"></script>
+<meta charset="UTF-8">
+<title>NR2003 Gauge Dashboard</title>
+<!--
+  "Nascar Racing 2003" gauge dashboard by beto_225 (SimHub dashboard, OverTake), rebuilt as an All In One NR2003 overlay:
+  same 1280x720 panel, art, fonts, gauge ranges, angles and warning lights as the .simhubdash, fed by AIO's own telemetry
+  instead of SimHub. Gauge geometry below is copied from the dashboard's .djson (DialGaugeItem values).
+-->
+<style>
+  @font-face { font-family: 'Phoenicia'; src: url('simhub/gauges/fonts/phoenicialowercasecond.ttf'); }
+  @font-face { font-family: 'PhoeniciaWide'; src: url('simhub/gauges/fonts/phoenicialowercaseexpand.ttf'); }
+  @font-face { font-family: 'DSEG7'; src: url('simhub/gauges/fonts/DSEG7Classic-Italic.ttf'); font-style: italic; }
+  @font-face { font-family: 'DotMatrix'; src: url('simhub/gauges/fonts/Dot_Matrix.ttf'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: transparent; overflow: hidden; }
+  #panel { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: top left; visibility: hidden;
+           border-radius: 40px; overflow: hidden; background: #c9c9c9 url('simhub/gauges/aluminium.jpg') center / cover; }
+  #panel.on { visibility: visible; }
+  svg { position: absolute; left: 0; top: 0; }
+  .lbl { font-family: 'Phoenicia', sans-serif; fill: #000; text-anchor: middle; dominant-baseline: central; }
+  .abs { position: absolute; }
+  .seg { font-family: 'DSEG7', monospace; font-style: italic; font-size: 80px; line-height: 100px; text-align: center; background: #000; }
+  .seg .ghost { position: absolute; inset: 0; opacity: 0.12; }
+  .cap { font-family: 'Phoenicia', sans-serif; font-size: 34px; line-height: 30px; text-align: center; color: #fff; background: #808080; }
+  .lcd { font-family: 'DotMatrix', monospace; font-size: 22px; line-height: 30px; padding: 0 10px; background: #9acd32; color: #000; white-space: pre; display: flex; justify-content: space-between; }
+  .led { position: absolute; border-radius: 50%; }
+  .led::after { content: ''; position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #6c6c6c, #2b2b2b 70%); box-shadow: inset 0 0 3px #000, 0 1px 2px rgba(0,0,0,.6); }
+  .led.lit::after { background: radial-gradient(circle at 40% 35%, #ff8a80, #ff2a1a 55%, #c40000); box-shadow: 0 0 10px 4px rgba(255,40,30,.7), 0 0 22px 10px rgba(255,40,30,.35); }
+  .led.blink.lit::after { animation: blink var(--blink, 333ms) steps(1) infinite; }
+  @keyframes blink { 50% { background: radial-gradient(circle at 40% 35%, #6c6c6c, #2b2b2b 70%); box-shadow: inset 0 0 3px #000; } }
+  .screw { position: absolute; width: 60px; height: 60px; background: url('simhub/gauges/tornillo.png') center / contain no-repeat; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <svg id="dials" width="1280" height="720" viewBox="0 0 1280 720"></svg>
+
+  <div class="led blink" id="led-rpm" style="left:263px;top:5px;width:85px;height:85px;--blink:333ms"></div>
+  <div class="led" id="led-fuelp" style="left:527px;top:32px;width:65px;height:65px"></div>
+  <div class="led" id="led-oilp" style="left:755px;top:32px;width:65px;height:65px"></div>
+  <div class="led" id="led-water" style="left:1211px;top:31px;width:65px;height:65px"></div>
+
+  <div class="abs" style="left:818px;top:308px;width:423px;height:126px"></div>
+  <div class="abs lcd" style="left:823px;top:313px;width:413px;height:30px"><span>Current lap:</span><span id="lcd-cur">00:00.000</span></div>
+  <div class="abs lcd" style="left:823px;top:342px;width:413px;height:30px"><span>Last lap:</span><span id="lcd-last">00:00.000</span></div>
+  <div class="abs lcd" style="left:823px;top:370px;width:413px;height:30px"><span>Average lap:</span><span id="lcd-avg">00:00.000</span></div>
+  <div class="abs lcd" style="left:823px;top:399px;width:413px;height:30px"><span>Best lap:</span><span id="lcd-best">00:00.000</span></div>
+
+  <div class="abs seg" style="left:73px;top:403px;width:200px;height:100px;color:#ff0000"><span class="ghost">888</span><span id="speed">000</span></div>
+  <div class="abs cap" style="left:73px;top:508px;width:200px;height:30px">SPEED</div>
+  <div class="abs seg" style="left:136px;top:552px;width:70px;height:100px;color:#ffff00"><span class="ghost">8</span><span id="gear">0</span></div>
+  <div class="abs cap" style="left:73px;top:657px;width:200px;height:30px">GEAR</div>
+
+  <div class="screw" style="left:1px;top:2px"></div>
+  <div class="screw" style="left:0px;top:660px"></div>
+  <div class="screw" style="left:1220px;top:-4px"></div>
+  <div class="screw" style="left:1220px;top:660px"></div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+const WS_HOST = params.get('host') || location.hostname || 'localhost';
+const WS_PORT = params.get('port') || '8765';
+const WS_URL  = (window.__PSF && window.__PSF.wsUrl) || `ws://${WS_HOST}:${WS_PORT}`;
+const SCALE   = Math.max(0.1, Math.min(4, parseFloat(params.get('scale') || '0.5')));
+const OPACITY = Math.max(0, Math.min(1, parseFloat(params.get('opacity') || '1')));
+let VISIBILITY_MODE = params.get('visibilitymode') || 'in_car';
+
+const panel = document.getElementById('panel');
+panel.style.transform = `scale(${SCALE})`;
+panel.style.opacity = OPACITY;
+document.body.style.width = Math.round(1280 * SCALE) + 'px';
+document.body.style.height = Math.round(720 * SCALE) + 'px';
+
+// ── Gauge geometry, from the dashboard's DialGaugeItems ─────────────────────
+// box = Left/Top/Width; angles in degrees clockwise from 3 o'clock (SimHub's StartAngle / SweepAngle)
+const BIG = { outer: 160, majorR: 138, majorLen: 18, majorW: 4, minorR: 142, minorLen: 10, minorW: 2, needle: 122, cap: 32 };
+const SMALL = { outer: 99, majorR: 79, majorLen: 18, majorW: 4, minorR: 83, minorLen: 10, minorW: 2, needle: 60, cap: 28 };
+const GAUGES = [
+  { id: 'rpm',   x: 11,  y: 41,  size: 325, g: BIG,   min: 0,   max: 10,  start: 64,  sweep: 257, step: 1,  minor: 3, labelR: 103, labelSize: 38,
+    redFrom: 9, redTo: 10, redR: 129, redW: 17, title: ['RPM', 'X 1000'], titleY: [201, 225], titleSize: [40, 14], titleX: 264 },
+  { id: 'fuelp', x: 358, y: 44,  size: 204, g: SMALL, min: 0,   max: 16,  start: 141, sweep: 260, step: 3,  minor: 5, labelR: 53, labelSize: 18, title: ['FUEL', 'PRESS'] },
+  { id: 'oilp',  x: 586, y: 44,  size: 204, g: SMALL, min: 0,   max: 100, start: 139, sweep: 262, step: 20, minor: 9, labelR: 51, labelSize: 18, title: ['OIL', 'PRESS'] },
+  { id: 'oilt',  x: 814, y: 44,  size: 204, g: SMALL, min: 140, max: 260, start: 139, sweep: 262, step: 20, minor: 9, labelR: 49, labelSize: 18, altSize: 15, title: ['OIL', 'TEMP'] },
+  { id: 'water', x: 1042,y: 43,  size: 204, g: SMALL, min: 140, max: 260, start: 139, sweep: 262, step: 20, minor: 9, labelR: 49, labelSize: 18, altSize: 15, title: ['WATER', 'TEMP'] },
+  { id: 'volts', x: 585, y: 268, size: 204, g: SMALL, min: 8,   max: 18,  start: 141, sweep: 260, step: 2,  minor: 1, labelR: 53, labelSize: 18, skipFirstLabel: true, title: ['VOLTS', ''] },
+];
+// The fuel level gauge (358,268) is hidden for NR2003 in the original dashboard (NR2003 does not report the fuel level), so it is not drawn.
+
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('dials');
+const mk = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); (parent || svg).appendChild(n); return n; };
+const rad = (a) => a * Math.PI / 180;
+const pt = (cx, cy, r, a) => [cx + r * Math.cos(rad(a)), cy + r * Math.sin(rad(a))];
+const angleOf = (G, v) => G.start + (Math.max(G.min, Math.min(G.max, v)) - G.min) / (G.max - G.min) * G.sweep;
+const fmtNum = (v) => (Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : v.toFixed(1));
+
+const defs = mk('defs', {});
+const ng = mk('linearGradient', { id: 'needle', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+mk('stop', { offset: '0', 'stop-color': '#ff6a5f' }, ng); mk('stop', { offset: '0.45', 'stop-color': '#e01010' }, ng); mk('stop', { offset: '1', 'stop-color': '#8a0000' }, ng);
+const cg = mk('radialGradient', { id: 'cap', cx: '40%', cy: '35%', r: '70%' }, defs);
+mk('stop', { offset: '0', 'stop-color': '#555' }, cg); mk('stop', { offset: '1', 'stop-color': '#050505' }, cg);
+const shadow = mk('filter', { id: 'nshadow', x: '-20%', y: '-50%', width: '140%', height: '200%' }, defs);
+mk('feDropShadow', { dx: 2, dy: 3, stdDeviation: 2, 'flood-opacity': 0.45 }, shadow);
+
+const needles = {};
+for (const G of GAUGES) {
+  const cx = G.x + G.size / 2, cy = G.y + G.size / 2, g = G.g;
+  const grp = mk('g', {});
+  // EllipseItem: face #F5F5F5 with a #D3D3D3 rim (13 px), then the dial's own #7D7B7B outer stroke (10 px)
+  mk('circle', { cx, cy, r: G.size / 2 - 6.5, fill: '#f5f5f5', stroke: '#d3d3d3', 'stroke-width': 13 }, grp);
+  mk('circle', { cx, cy, r: g.outer - 5, fill: 'none', stroke: '#7d7b7b', 'stroke-width': 10 }, grp);
+  if (G.redFrom != null) {
+    const a0 = angleOf(G, G.redFrom), a1 = angleOf(G, G.redTo);
+    const [x0, y0] = pt(cx, cy, G.redR, a0), [x1, y1] = pt(cx, cy, G.redR, a1);
+    mk('path', { d: `M${x0},${y0} A${G.redR},${G.redR} 0 0 1 ${x1},${y1}`, fill: 'none', stroke: '#ff0000', 'stroke-width': G.redW }, grp);
+  }
+  const majors = Math.round((G.max - G.min) / G.step);
+  for (let i = 0; i <= majors; i++) {
+    const v = G.min + i * G.step, a = angleOf(G, v);
+    const [x0, y0] = pt(cx, cy, g.majorR - g.majorLen / 2, a), [x1, y1] = pt(cx, cy, g.majorR + g.majorLen / 2, a);
+    mk('line', { x1: x0, y1: y0, x2: x1, y2: y1, stroke: '#000', 'stroke-width': g.majorW }, grp);
+    if (i < majors) for (let m = 1; m <= G.minor; m++) {
+      const am = angleOf(G, v + G.step * m / (G.minor + 1));
+      const [p0, q0] = pt(cx, cy, g.minorR - g.minorLen / 2, am), [p1, q1] = pt(cx, cy, g.minorR + g.minorLen / 2, am);
+      mk('line', { x1: p0, y1: q0, x2: p1, y2: q1, stroke: '#000', 'stroke-width': g.minorW }, grp);
+    }
+    if (G.skipFirstLabel && i === 0) continue;
+    const alt = G.altSize && i % 2 === 1;
+    const [lx, ly] = pt(cx, cy, G.labelR, a);
+    const t = mk('text', { x: lx, y: ly, class: 'lbl', 'font-size': alt ? G.altSize : G.labelSize, 'font-weight': alt ? 'normal' : 'bold' }, grp);
+    t.textContent = fmtNum(v);
+  }
+  // titles: RPM / X 1000 on the big dial, two-line captions under the small ones
+  const tx = G.titleX || cx, ty = G.titleY || [cy + 54, cy + 65], ts = G.titleSize || [G.title[0].length > 4 ? 21 : 24, 14];
+  G.title.forEach((s, k) => { if (!s) return; const t = mk('text', { x: tx, y: ty[k], class: 'lbl', 'font-size': ts[k], 'font-weight': k ? 'normal' : 'bold' }, grp); t.textContent = s; });
+  // needle (with a short tail) and cap
+  const n = mk('g', { filter: 'url(#nshadow)' }, grp);
+  mk('rect', { x: -g.needle * 0.18, y: -5, width: g.needle * 1.18, height: 10, rx: 3, fill: 'url(#needle)' }, n);
+  mk('circle', { cx, cy, r: g.cap / 2, fill: 'url(#cap)' }, grp);
+  needles[G.id] = { el: n, G, cx, cy, shown: null };
+  setNeedle(G.id, G.min);
+}
+
+function setNeedle(id, v) {
+  const N = needles[id]; if (!N) return;
+  const a = angleOf(N.G, Number.isFinite(v) ? v : N.G.min);
+  if (N.shown !== null && Math.abs(a - N.shown) < 0.05) return;
+  N.shown = a;
+  N.el.setAttribute('transform', `translate(${N.cx},${N.cy}) rotate(${a})`);
+}
+
+// ── Lap times ────────────────────────────────────────────────────────────────
+// SimHub's CurrentLapTime / LastLapTime / averageLapTime / BestLapTime come from its NR2003 plugin; here they are kept from AIO's feed:
+// last lap from lapData, best from lapTracker, current = time since the player's lap count last went up, average = the player's laps this session.
+function fmtLap(sec) {
+  if (!(sec > 0)) return '00:00.000';
+  const m = Math.floor(sec / 60), s = sec - m * 60;
+  return String(m).padStart(2, '0') + ':' + s.toFixed(3).padStart(6, '0');
+}
+let lapState = { key: '', laps: -1, lapStart: 0, last: 0, times: [] };
+function resetLaps(key) { lapState = { key, laps: -1, lapStart: 0, last: 0, times: [] }; }
+
+const setLed = (id, on) => document.getElementById(id).classList.toggle('lit', !!on);
+const setText = (id, s) => { const e = document.getElementById(id); if (e.textContent !== s) e.textContent = s; };
+
+function checkVisibility(d) {
+  if (!d) return false;
+  if (VISIBILITY_MODE === 'always') return true;
+  if (VISIBILITY_MODE === 'at_track') return !!d.atTrack;
+  return !!(d.atTrack && d.player && d.player.inCar);
+}
+
+function handleMessage(raw) {
+  let d; try { d = JSON.parse(raw); } catch (e) { return; }
+  if (d && d._visibilityMode !== undefined) { VISIBILITY_MODE = d._visibilityMode; return; }
+  if (!d || d.reset === true) { resetLaps(''); panel.classList.remove('on'); return; }
+  if (!checkVisibility(d)) { panel.classList.remove('on'); return; }
+  panel.classList.add('on');
+  const p = d.player || {};
+  // the original's conversions: rpm/1000, pressures x14.7 (bar to psi), temperatures C to F
+  setNeedle('rpm', (p.rpm || 0) / 1000);
+  setNeedle('fuelp', (p.fuelPress || 0) * 14.7);
+  setNeedle('oilp', (p.oilPress || 0) * 14.7);
+  setNeedle('oilt', (p.oilTemp || 0) * 1.8 + 32);
+  setNeedle('water', (p.waterTemp || 0) * 1.8 + 32);
+  setNeedle('volts', p.voltage || 0);
+  // warningFlags bits 1 / 2 / 4 / 8 in SimHub = rpm / water temp / oil pressure / fuel pressure
+  setLed('led-rpm', p.rpmWarning); setLed('led-water', p.waterTempWarning); setLed('led-oilp', p.oilPressWarning); setLed('led-fuelp', p.fuelPressWarning);
+  setText('speed', String(Math.max(0, Math.round(p.speedMph || 0))));
+  const gear = p.gear;
+  setText('gear', gear == null ? '0' : gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear));
+
+  const idx = d.playerCarIdx != null ? d.playerCarIdx : p.carIdx;
+  const key = (d.track || '') + '|' + (d.session || '') + '|' + (d.sessionCookie || 0);
+  if (key !== lapState.key) resetLaps(key);
+  const now = performance.now();
+  const laps = (d.carLaps && d.carLaps[idx] != null) ? d.carLaps[idx] : (p.playerLapsCompleted != null ? p.playerLapsCompleted : -1);
+  if (laps !== lapState.laps) { lapState.laps = laps; lapState.lapStart = now; }
+  const ld = (d.lapData || []).find((l) => l.carIdx === idx);
+  const last = ld && ld.lastLap > 0 ? ld.lastLap : 0;
+  if (last > 0 && last !== lapState.last) { lapState.last = last; lapState.times.push(last); }
+  const lt = d.lapTracker && d.lapTracker[idx];
+  const best = (lt && lt.bestLap > 0) ? lt.bestLap : (lapState.times.length ? Math.min(...lapState.times) : 0);
+  const avg = lapState.times.length ? lapState.times.reduce((a, b) => a + b, 0) / lapState.times.length : 0;
+  setText('lcd-cur', p.inCar && laps >= 0 ? fmtLap((now - lapState.lapStart) / 1000) : fmtLap(0));
+  setText('lcd-last', fmtLap(last));
+  setText('lcd-avg', fmtLap(avg));
+  setText('lcd-best', fmtLap(best));
+}
+
+let ws = null;
+function connect() {
+  try { ws = new WebSocket(WS_URL); } catch (e) { setTimeout(connect, 2000); return; }
+  ws.onmessage = (e) => handleMessage(e.data);
+  ws.onclose = () => setTimeout(connect, 2000);
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+// layout editor preview sends fake telemetry by postMessage
+window.addEventListener('message', (e) => { if (typeof e.data === 'string') handleMessage(e.data); });
+connect();
+</script>
+</body>
+</html>

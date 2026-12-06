@@ -280,6 +280,8 @@
         if (c.runN[s.carIdx] > 0) e.avgRun = Math.round(c.runSum[s.carIdx] / c.runN[s.carIdx] * 10) / 10;
         if (c.top15[s.carIdx] > 0) e.lapsTop15 = c.top15[s.carIdx];
         if (Number(s.bestLap) > 0) e.bestLap = Number(s.bestLap);
+        // the interval to the leader in seconds (standings 'time'; negative = laps down): the margin of victory in the season records
+        if (i > 0 && s.time != null && s.time !== '' && Number.isFinite(Number(s.time)) && Number(s.time) > 0) e.gap = Math.round(Number(s.time) * 1000) / 1000;
         entries.push(e);
       });
       let fastestKey = null;

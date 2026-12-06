@@ -31,7 +31,9 @@ const SITES = [
 // NR2003 (as draftline/index.js and racecontrol/addr.js read them)
 const GAME = { LapsComplete: 7795072, Flag: 7795076, SimState: 12500272, SessionNum: 12500457, NumSessions: 12500383 };
 const GREEN = 7;
-const secondsSetting = (v) => Math.max(3, Math.min(60, Math.round(Number(v)) || 15));
+// 0 = at the green flag (1.0.85)
+const secondsSetting = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(0, Math.min(60, n)) : 0; };
+const when = (s) => s ? s + ' s after the green flag' : 'at the green flag';
 
 class QuickRows {
   // opts: mem (game process memory), want() -> bool, seconds() -> 3..60, log(text), now()
@@ -83,16 +85,20 @@ class QuickRows {
     if (this.blocked) return this._set('unsupported', this.blocked);
     if (!this.opts.want()) { this._reset('switched off'); return this._set('off', 'Off: rows after RaceLab\'s settle lap.'); }
     const secs = secondsSetting(this.opts.seconds());
-    if (!this._inRace()) { this._reset('no race running'); return this._set('waiting', 'Waiting for a race. Rows ' + secs + ' s after the green flag.'); }
-    const done = this.mem.readI32(this._va(G.done));
-    // the snapshot has been taken and RaceLab's laps completed have reached its own value: give it back, nothing more to do this race
+    if (!this._inRace()) { this._laps = null; this._reset('no race running'); return this._set('waiting', 'Waiting for a race. Rows ' + when(secs) + '.'); }
+    // NR2003's own lap count (1.0.85): RaceLab's counters keep counting across a restarted race (racelab/protectwindow.js), so a restart
+    // is seen when NR2003's count goes down, and lap 1 is judged by NR2003's count
+    const done = this.mem.readI32(GAME.LapsComplete);
+    if (done !== null && this._laps != null && done < this._laps) { this._reset('race restarted'); this.log('race restarted: rows ' + when(secs) + ' again'); }
+    if (done !== null) this._laps = done;
+    // the snapshot has been taken and lap 1 is done: give RaceLab its value back, nothing more to do this race
     if (this.saved !== null && done !== null && done >= this.saved) { this._restore('lap ' + done + ' completed'); this.done = true; }
-    if (this.done) return this._set('done', 'Rows were assigned ' + secs + ' s after the green flag this race.');
+    if (this.done) return this._set('done', 'Rows were assigned ' + when(secs) + ' this race.');
     if (done === null || done > 0) { this.done = true; return this._set('done', 'This race was already past lap 1.'); }
     const green = this.mem.readU8(GAME.Flag) === GREEN;
     if (this.greenAt === null) {
-      if (!green) return this._set('armed', 'Rows ' + secs + ' s after the green flag.');
-      this.greenAt = this.now(); this.log('green flag: rows in ' + secs + ' s');
+      if (!green) return this._set('armed', 'Rows ' + when(secs) + '.');
+      this.greenAt = this.now(); this.log('green flag: rows ' + (secs ? 'in ' + secs + ' s' : 'now'));
     }
     const left = secs - (this.now() - this.greenAt) / 1000;
     if (left > 0) return this._set('armed', 'Green flag: rows in ' + Math.ceil(left) + ' s.');
@@ -102,9 +108,9 @@ class QuickRows {
       if (v <= 0) { this.done = true; return this._set('done', 'RaceLab already takes rows at the start.'); }
       if (!this.mem.writeI32(this._va(G.settle), 0)) return this._set('error', 'Could not write RaceLab\'s settle laps.');
       this.saved = v;
-      this.log('rows taken now (' + secs + ' s after the green flag); RaceLab\'s ' + v + ' settle lap(s) come back at lap ' + v);
+      this.log('rows taken now (' + when(secs) + '); RaceLab\'s ' + v + ' settle lap(s) come back at lap ' + v);
     } else this.mem.writeI32(this._va(G.settle), 0);       // RaceLab never writes it during a race; kept at 0 until given back
-    return this._set('active', 'Rows taken ' + secs + ' s after the green flag.');
+    return this._set('active', 'Rows taken ' + when(secs) + '.');
   }
   _set(state, reason) { this.state = state; this.reason = reason; return this.status(); }
   status() { return { state: this.state, reason: this.reason }; }

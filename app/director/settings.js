@@ -55,7 +55,7 @@ const NUM_DEFAULTS = {
   // RaceVision 2.0: highlights besides crashes (multi-passes, last-lap podium passes, bump and runs, the finish): on the Replays list, the
   // phone and the reel; only the finish replays by itself. Crash replays get one slow-motion look (the hardest hit) only for a hit of
   // replay_slow_impact or more (RaceVision's damage units: 0.5 = a crash, 1+ = a big one; All In One NR2003's crash_damage is 10x those)
-  highlights: 1, multi_pass_cars: 2, highlight_gap: 180, highlight_bump: 1, bump_run_window: 3, bump_run_depth: 10, highlight_preroll: 6,
+  highlights: 1, multi_pass_cars: 2, highlight_gap: 180, highlight_bump: 1, highlight_lead: 1, bump_run_window: 3, bump_run_depth: 10, highlight_preroll: 6,
   replay_finish: 1, replay_finish_after: 6, reel_highlights: 1, replay_slow_impact: 1.0, superspeedways: 'daytona; talladega',
   // All In One NR2003: under each caution (after its crash replay), the best highlights since the start or the previous caution, cut short at
   // one to go; and after the finish replay, a highlights pack of the whole race (only what is still on the game's replay tape)

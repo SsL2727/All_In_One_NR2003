@@ -308,6 +308,8 @@ const WIDGET_DEFS = [
   { id: 'pitspeed',      label: 'Pit Road Speed', w: 220,  h: 90,  extras: ['pitBeep'] },
   { id: 'season',        label: 'Season Standings', w: 460, h: 532, extras: ['seasonMode', 'seasonRows', 'visibilityMode'], defaultEnabled: false },
   { id: 'results',       label: 'Results & Stat Leaders', w: 460, h: 420, extras: ['resultsMode', 'visibilityMode'], defaultEnabled: false },
+  { id: 'gauges',        label: 'Gauge Dashboard (SimHub, beto_225)', w: 1280, h: 720, extras: ['visibilityMode'], defaultEnabled: false, defaultScale: 0.5 },
+  { id: 'leaderboard',   label: 'Leader Board (SimHub, Carlos Martinez)', w: 1920, h: 1080, extras: ['visibilityMode'], defaultEnabled: false, defaultScale: 0.5 },
   // h is overwritten in init() from the saved "rows shown" — see championshipWindowHeight() in main.js
 ];
 
@@ -444,7 +446,8 @@ async function init() {
   const displaySelect = document.getElementById('graphics-monitor-select');
   const displayStatus = document.getElementById('graphics-monitor-status');
   const displays = Array.isArray(displayInfo.displays) ? displayInfo.displays : [];
-  displaySelect.innerHTML = displays.map(d => `<option value="${String(d.id).replace(/[&<>\"]/g, '')}">Monitor ${d.index}${d.primary ? ' (Primary)' : ''} — ${d.width} × ${d.height}</option>`).join('');
+  displaySelect.innerHTML = '<option value="game">Same monitor as NR2003 (follows the game)</option>' +
+    displays.map(d => `<option value="${String(d.id).replace(/[&<>\"]/g, '')}">Monitor ${d.index}${d.primary ? ' (Primary)' : ''} — ${d.width} × ${d.height}</option>`).join('');
   displaySelect.disabled = displays.length < 1;
   if (displays.length) displaySelect.value = String(displayInfo.selectedId || displays.find(d => d.primary)?.id || displays[0].id);
   displaySelect.addEventListener('change', async () => {
@@ -454,7 +457,7 @@ async function init() {
       const result = await window.shl.setGraphicsDisplay(displaySelect.value);
       if (!result || !result.ok) throw new Error((result && result.message) || 'Could not select that monitor.');
       displayInfo.selectedId = result.id;
-      displayStatus.textContent = 'Graphics moved to the selected monitor.';
+      displayStatus.textContent = result.id === 'game' ? 'Graphics follow NR2003 to whichever monitor it is on.' : 'Graphics moved to the selected monitor.';
     } catch (e) {
       displayStatus.textContent = e.message || 'Could not move graphics.';
       displaySelect.value = String(displayInfo.selectedId || displays.find(d => d.primary)?.id || displays[0].id);
@@ -478,8 +481,8 @@ async function init() {
       layout[def.id] = {
         enabled:       def.defaultEnabled !== false,
         x:             20,
-        y:             Math.round(1080 - def.h - 20),
-        scale:         1.0,
+        y:             def.defaultScale ? 0 : Math.round(1080 - def.h - 20),
+        scale:         def.defaultScale || 1.0,
         opacity:       1.0,
         lineThickness: def.extras.includes('lineThickness') ? 1.5 : undefined,
       };

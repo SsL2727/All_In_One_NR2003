@@ -7,6 +7,7 @@ const { LongRun } = require('./longrun');
 const { MultiGroove } = require('./multigroove');
 const { Awareness, DEFAULTS: AW_DEFAULTS, KEYS: AW_KEYS } = require('./awareness');
 const { SelfSpins } = require('./selfspins');
+const { SinglePack, PitAdjust } = require('./singlepack');
 
 const NCARS = 44;
 
@@ -15,21 +16,24 @@ const DEFAULT_OPTS = {
   sideDraft: { lonWinBak: 4.7, latWin: 4, latWinBak: 2, rearLonWin: 6, engRight: 0.5, engLeft: 0.75, chsRight: 0.75, chsLeft: 0.9, chsBehind: 0.75, playerEngScale: 0.4, slideAmount: 1 },
   tandem: { ablonThr: 7, bclonThr: 10, latThr: 1, boostMult: 1.7, slowMult: 0, adBehindMin: 9, adBehindMax: 10, congestionLon: 40, congestionN: 6, optimizeIni: true },
   longRun: { maxChsChange: 0.04 },
+  singlePack: { gap: 30, coverage: 0.8 },                 // AI Enhanced v0_2_2b's own (0x4df028 / 0x4df02c)
+  pitAdjust: { engVariance: 0.125, chsVariance: 0.0625 },
 };
 const BOUNDS = ['minrace', 'maxrace', 'race'];
 // AI Enhanced's own defaults: race (inner edge) .. minrace (outer edge) on a left-turning oval, the whole range used. pauseForPlayer is a
 // All In One NR2003 option (AI Enhanced pauses for the pace car, not for you)
 const MG_DEFAULT = { left: 'race', right: 'minrace', spaceCars: true, pauseForPlayer: false, spread: 1 };
 DEFAULT_OPTS.awareness = AW_DEFAULTS; DEFAULT_OPTS.selfSpins = { chance: 20 };
-const KEYS = { sideDraft: Object.keys(DEFAULT_OPTS.sideDraft), tandem: Object.keys(DEFAULT_OPTS.tandem), longRun: Object.keys(DEFAULT_OPTS.longRun), awareness: AW_KEYS, selfSpins: ['chance'] };
+const KEYS = { sideDraft: Object.keys(DEFAULT_OPTS.sideDraft), tandem: Object.keys(DEFAULT_OPTS.tandem), longRun: Object.keys(DEFAULT_OPTS.longRun), awareness: AW_KEYS, selfSpins: ['chance'],
+  singlePack: Object.keys(DEFAULT_OPTS.singlePack), pitAdjust: Object.keys(DEFAULT_OPTS.pitAdjust) };
 // AI Enhanced reads only these awareness_opts from a preset (FUN_004184f0); the numbers in the shipped presets are ignored by it (All In One NR2003's fine tuning)
 const AW_PRESET_KEYS = ['slowCarsMoveOver', 'moveDirection', 'leaderBlocks', 'leaderBlocksMode', 'draftingTeamwork', 'sandbagging', 'brakeForWrecks'];
 
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 class Modules {
-  constructor() { this.tandem = new Tandem(); this.longRun = new LongRun(); this.mg = new MultiGroove(); this.aw = new Awareness(); this.ss = new SelfSpins(); }
-  reset() { this.tandem.reset(); this.longRun = new LongRun(); this.mg = new MultiGroove(); this.ss.reset(); this.aw.reset(); }
+  constructor() { this.tandem = new Tandem(); this.longRun = new LongRun(); this.mg = new MultiGroove(); this.aw = new Awareness(); this.ss = new SelfSpins(); this.sp = new SinglePack(); this.pa = new PitAdjust(); }
+  reset() { this.tandem.reset(); this.longRun = new LongRun(); this.mg = new MultiGroove(); this.ss.reset(); this.aw.reset(); this.sp.reset(); this.pa.reset(); }
 
   // cfg: { sideDraft: { enabled, opts }, tandem: {...}, longRun: {...} }; cars[i] = { dlong, dlat, speed, laps, moving } | null
   // ctx: { trackLen, raceUnits } -> { f: [{f0,f1,f2}] x 44, active: ['side draft', ...] }
@@ -55,6 +59,18 @@ class Modules {
       const F = this.longRun.step(laps, moving, ctx.trackLen, ctx.raceUnits, num(cfg.longRun.opts && cfg.longRun.opts.maxChsChange, DEFAULT_OPTS.longRun.maxChsChange));
       F.forEach((x, i) => { f[i].f1 *= x; f[i].f2 *= x; });
     }
+    // Single Pack (v0_2_2b): a group that breaks away from the pack is slowed to 0.6 until the pack is back with it
+    if (cfg.singlePack && cfg.singlePack.enabled && ctx.lines) {
+      active.push('single pack');
+      const F = this.sp.step(cars, ctx.lines, ctx.trackLen, Object.assign({}, DEFAULT_OPTS.singlePack, cfg.singlePack.opts));
+      F.forEach((x, i) => { f[i].f0 *= x; });
+    } else this.sp.reset();
+    // Pit Adjustments: a new random engine / chassis factor for each car every time it moves off after a stop
+    if (cfg.pitAdjust && cfg.pitAdjust.enabled) {
+      active.push('pit adjustments');
+      const F = this.pa.step(cars, Object.assign({}, DEFAULT_OPTS.pitAdjust, cfg.pitAdjust.opts), ctx.rnd || Math.random);
+      F.forEach((x, i) => { f[i].f0 *= x.f0; f[i].f1 *= x.f1; f[i].f2 *= x.f1; });
+    } else this.pa.reset();
     // race-line tweaks: Awareness nudges (field 2 += delta) and Self Spins (field 2 = value)
     const nudges = [], sets = [], blends = [];
     let brake = null, bound = 'minrace';
@@ -97,6 +113,8 @@ function fromPreset(p) {
   pick('long_run_spread_active', 'long_run_spread_opts', 'longRun');
   pick('awareness_active', 'awareness_opts', 'awareness', AW_PRESET_KEYS);
   pick('self_spins_active', 'self_spins_opts', 'selfSpins');
+  pick('single_pack_active', 'single_pack_opts', 'singlePack');
+  pick('pit_adjust_active', 'pit_adjust_opts', 'pitAdjust');
   const g = p && p.multigroove;
   if (g && typeof g === 'object') {
     const e = {};

@@ -460,6 +460,7 @@
       </div>
       <div class="feat-desc" id="season-desc">Points, stage points &amp; season-long standings with The Chase</div>
       <button id="season-arm" style="display:none;margin:6px 0 2px;cursor:pointer;font-size:11px;padding:4px 10px" title="A race counts for the active season only when you activate it, before or during the race">Count the next race</button>
+      <div id="season-rel" style="display:none;margin:4px 0 2px;font-size:11px"><label title="Who runs the allies and rivals of this season's counted races (also in Season Manager, Rivals tab)">Allies &amp; rivals <select id="season-rel-system" style="font-size:11px"><option value="racelab">RaceLab</option><option value="aimod">AIMOD</option></select></label><div id="season-rel-status" class="muted" style="font-size:10.5px;margin-top:2px;opacity:.8"></div><label style="display:block;margin-top:3px" title="AIMOD's race-long aggression (AI Ownership: Racing intensity). Runs alongside RaceLab's allies and rivals, or with AIMOD's rivals.">AIMOD racing intensity <select id="season-int" style="font-size:11px"><option value="on">On</option><option value="off">Off</option></select></label><div id="season-int-status" class="muted" style="font-size:10.5px;margin-top:2px;opacity:.8"></div></div>
       <div class="feat-cta" id="season-cta">Open season manager →</div>
     </div>
 
@@ -493,6 +494,16 @@
       <div class="feat-cta">Save settings for a track →</div>
     </div>
 
+    <!-- NR2003 Dynamic Track Patcher -->
+    <div class="feature-card stage" id="dynamic-track-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🌡️</span>Dynamic Track Surface</div>
+        <span class="feat-badge stage-off" id="dynamic-track-badge">CHECK EXE</span>
+      </div>
+      <div class="feat-desc" id="dynamic-track-desc">Pavement heat, tire response and evolving AI grooves</div>
+      <div class="feat-cta">Configure surface behavior →</div>
+    </div>
+
     <!-- SuperSpeedWay Adjustments (draft lines, pull-out boost, lane speed boost, RaceLab row lane changes) -->
     <div class="feature-card stage" id="superspeedway-card" style="cursor:pointer">
       <div class="feat-header">
@@ -506,11 +517,11 @@
     <!-- AI Enhanced (environment: grip + rubber, random rubber, per-track presets) -->
     <div class="feature-card stage" id="aie-card" style="cursor:pointer">
       <div class="feat-header">
-        <div class="feat-title"><span class="feat-icon">🛞</span>AI Enhanced Presets</div>
+        <div class="feat-title"><span class="feat-icon">🛞</span>AI Enhanced</div>
         <span class="feat-badge stage-off" id="aie-badge">OFF</span>
       </div>
-      <div class="feat-desc" id="aie-desc">Launch AI Enhanced with All In One NR2003</div>
-      <div class="feat-cta" id="aie-cta">Manage presets and launch options →</div>
+      <div class="feat-desc" id="aie-desc">Built in: special modes, grip &amp; rubber, lap file editor</div>
+      <div class="feat-cta" id="aie-cta">Open AI Enhanced →</div>
     </div>
 
     <!-- NR2003 Dynamic Rubber (a ReShade add-on: tire rubber builds up on the cars' paint) -->
@@ -523,6 +534,16 @@
       <div class="feat-cta">Open Dynamic Rubber →</div>
     </div>
 
+    <!-- Crew Tablet -->
+    <div class="feature-card stage" id="crewtablet-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🗂️</span>Crew Tablet</div>
+        <span class="feat-badge stage-off" id="crewtablet-badge">—</span>
+      </div>
+      <div class="feat-desc" id="crewtablet-desc">A crew chief's tablet in your pit stall: timing, tires, run data and setup changes</div>
+      <div class="feat-cta" id="crewtablet-cta">Open Crew Tablet →</div>
+    </div>
+
     <!-- Draw Call Increase (rend_dxg.dll draw-budget patch by ADRD (Mystical)) -->
     <div class="feature-card stage" id="drawcall-card" style="cursor:pointer">
       <div class="feat-header">
@@ -533,14 +554,92 @@
       <div class="feat-cta">Open Draw Call Increase →</div>
     </div>
 
-    <!-- RaceLab (NR2003 Race Lab beta: launched with the game, its settings here) -->
-    <div class="feature-card stage" id="racelab-card" style="cursor:pointer">
+    <!-- Pit & Keys (NRAssistant by Samuli Takala, built in) -->
+    <div class="feature-card stage" id="pitassist-card" style="cursor:pointer">
       <div class="feat-header">
-        <div class="feat-title"><span class="feat-icon">🧪</span>Traffic, Rivals &amp; Protected Lines</div>
+        <div class="feat-title"><span class="feat-icon">⌨️</span>Pit &amp; Keys</div>
+        <span class="feat-badge stage-off" id="pitassist-badge">OFF</span>
+      </div>
+      <div class="feat-desc" id="pitassist-desc">F11 / F12 pit page flipping, button saving, player and roof flap options, time log</div>
+      <div class="feat-cta">Open Pit &amp; Keys →</div>
+    </div>
+
+    <!-- Haptic feedback (SimHub ShakeIt style, built in) -->
+    <div class="feature-card stage" id="haptics-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">📳</span>Haptic Feedback</div>
+        <span class="feat-badge stage-off" id="haptics-badge">OFF</span>
+      </div>
+      <div class="feat-desc" id="haptics-desc">SimHub ShakeIt style rumble for Xbox / PlayStation controllers and a bass shaker</div>
+      <div class="feat-cta">Open Haptic Feedback →</div>
+    </div>
+
+    <!-- Mod download sites -->
+    <div class="feature-card stage" id="modsites-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🌐</span>Mod Download Sites</div>
+        <span class="feat-badge stage-on" id="modsites-badge">LINKS</span>
+      </div>
+      <div class="feat-desc" id="modsites-desc">Where to get cars, tracks, paint schemes and tools, grouped by kind</div>
+      <div class="feat-cta">Open Mod Download Sites →</div>
+    </div>
+
+    <!-- RaceLab (NR2003 Race Lab beta): one card per part of it, each in the home section it belongs to -->
+    <div class="feature-card stage racelab-part" id="racelab-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🧪</span>RaceLab: Game &amp; Launch</div>
         <span class="feat-badge stage-off" id="racelab-badge">OFF</span>
       </div>
-      <div class="feat-desc" id="racelab-desc">Tire failures, crash panels &amp; soft body, traffic yield, drafting rows, allies / rivals, Career</div>
-      <div class="feat-cta">Configure driver relationships and traffic →</div>
+      <div class="feat-desc" id="racelab-desc">Starts RaceLab with NR2003: its game EXE, renderer, feature switches and log</div>
+      <div class="feat-cta">Set up RaceLab →</div>
+    </div>
+    <div class="feature-card stage racelab-part" id="racelab-tires-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🛞</span>Tire Failures</div>
+        <span class="feat-badge stage-off" id="racelab-tires-badge">OFF</span>
+      </div>
+      <div class="feat-desc">RaceLab: tire wear failures, blowouts and how often they happen</div>
+      <div class="feat-cta">Configure tire failures →</div>
+    </div>
+    <div class="feature-card stage racelab-part" id="racelab-damage-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">💥</span>Crash Damage &amp; Soft Body</div>
+        <span class="feat-badge stage-off" id="racelab-damage-badge">OFF</span>
+      </div>
+      <div class="feat-desc">RaceLab: panels, wheels, pit repairs and soft-body car damage</div>
+      <div class="feat-cta">Configure crash damage →</div>
+    </div>
+    <div class="feature-card stage racelab-part" id="racelab-traffic-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🚦</span>On-Track Safety &amp; Traffic</div>
+        <span class="feat-badge stage-off" id="racelab-traffic-badge">OFF</span>
+      </div>
+      <div class="feat-desc">RaceLab: slower cars yield, awareness and traffic rules</div>
+      <div class="feat-cta">Configure traffic →</div>
+    </div>
+    <div class="feature-card stage racelab-part" id="racelab-lines-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🏎️</span>Passing &amp; Protected Rows</div>
+        <span class="feat-badge stage-off" id="racelab-lines-badge">OFF</span>
+      </div>
+      <div class="feat-desc">RaceLab: pass attempts, late-race passing, protected drafting rows</div>
+      <div class="feat-cta">Configure passing and rows →</div>
+    </div>
+    <div class="feature-card stage racelab-part" id="racelab-rivals-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">🤝</span>Allies &amp; Rivals</div>
+        <span class="feat-badge stage-off" id="racelab-rivals-badge">OFF</span>
+      </div>
+      <div class="feat-desc">RaceLab: driver relationships, allies, rivals and grudges</div>
+      <div class="feat-cta">Configure relationships →</div>
+    </div>
+    <div class="feature-card stage racelab-part" id="racelab-career-card" style="cursor:pointer">
+      <div class="feat-header">
+        <div class="feat-title"><span class="feat-icon">📈</span>RaceLab Career</div>
+        <span class="feat-badge stage-off" id="racelab-career-badge">OFF</span>
+      </div>
+      <div class="feat-desc">RaceLab careers: drivers, seasons and progress</div>
+      <div class="feat-cta">Open careers →</div>
     </div>
 
     <!-- RaceVision (TV director) -->

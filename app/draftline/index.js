@@ -10,6 +10,7 @@
 // is writing the stat bytes itself, this does not write: the built-in one multiplies these factors into its own (one writer per byte).
 'use strict';
 const fs = require('fs');
+const SB = require('../statbytes');      // the game's own stat-byte values, shared with the built-in AI Enhanced (no boost on a boost)
 const path = require('path');
 const gameExe = require('../gameexe');
 const { parseLapFile } = require('../aie/lines');
@@ -369,11 +370,12 @@ class DraftLineService {
       const a = A.StatBase + i * A.Ocd + A.StatEng;
       const cur = m.readU8(a);
       if (cur === null) continue;
-      if (cur === 0) { this.last[i] = null; this.orig[i] = 0; continue; }        // no such car
-      if (this.last[i] == null || cur !== this.last[i]) this.orig[i] = cur;      // the game's value (or another tool's)
+      if (cur === 0) { this.last[i] = null; this.orig[i] = 0; SB.forget(a); continue; }        // no such car
+      this.orig[i] = SB.base(a, cur);                                          // the game's value (never another AIO writer's boosted one)
       const target = Math.min(255, Math.round(this.orig[i] * (this.f0[i] || 1)));
-      if (target !== cur) { m.writeU8(a, target); this.last[i] = target; }
-      else this.last[i] = target === this.orig[i] ? null : target;
+      if (target !== cur) m.writeU8(a, target);
+      this.last[i] = target === this.orig[i] ? null : target;
+      SB.wrote(a, target, this.orig[i]);
     }
   }
   // put back the game's values this wrote
@@ -385,7 +387,7 @@ class DraftLineService {
         const l = this.last[i], o = this.orig[i];
         if (l == null || !o) continue;
         const a = A.StatBase + i * A.Ocd + A.StatEng;
-        if (this.mem.readU8(a) === l) this.mem.writeU8(a, o);
+        SB.restore(a, (x) => this.mem.readU8(x), (x, v) => this.mem.writeU8(x, v));
       }
     } catch (e) { /* game gone */ }
     this.last = []; this.orig = [];

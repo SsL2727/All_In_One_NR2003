@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Pit &amp; Keys — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page { max-width: 820px; padding-bottom: 32px; }
+    .pages { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pages label { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--line, #2a2f3a); border-radius: 6px; font-size: 12px; }
+    .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; }
+    .kv span:nth-child(odd) { color: var(--dim); }
+    .log { max-height: 180px; overflow: auto; font-size: 12px; white-space: pre; }
+    .map { border-collapse: collapse; font-size: 12px; }
+    .map td, .map th { padding: 3px 8px; border-bottom: 1px solid var(--line, #2a2f3a); text-align: left; }
+    select { min-width: 220px; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>⌨️ Pit &amp; Keys</h1><span class="grow"></span>
+    <span class="chip plain" id="chip">Loading…</span>
+  </header>
+  <main class="page" id="main">
+    <section class="card"><div class="body stack small muted">
+      NRAssistant by Samuli Takala, built in: change pit settings with fewer wheel buttons, set the player and steering options NR2003 starts with, and keep a log of your time in NR2003. Keys only change while NR2003 is the window in front, and only while it runs.
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <h3 style="margin:0">Pit Service Control keys</h3>
+      <label class="check"><input type="checkbox" id="k-flip"> F11 / F12 flip to the previous / next pit page</label>
+      <div class="small muted">Put F11 and F12 on two wheel buttons. They go through the pages you tick (F1 to F9), wrapping round.</div>
+      <div class="pages" id="pages"></div>
+      <label class="check"><input type="checkbox" id="k-saving"> Button saving: the same buttons do different jobs on different pit pages</label>
+      <div class="small muted">Set your wheel buttons to send Insert / Delete (look left / right in NR2003) and Home / End. The keys on the numeric keypad are never changed.</div>
+      <table class="map">
+        <tr><th>Pit page</th><th>Home</th><th>End</th><th>Insert (look left)</th><th>Delete (look right)</th></tr>
+        <tr><td>F2 (driver list)</td><td>Up arrow</td><td>Down arrow</td><td>look left</td><td>look right</td></tr>
+        <tr><td>F5 (tires)</td><td>Left arrow</td><td>Right arrow</td><td>Up arrow</td><td>Down arrow</td></tr>
+        <tr><td>Other pages</td><td>Left arrow</td><td>Right arrow</td><td>look left</td><td>look right</td></tr>
+      </table>
+      <div class="small muted">On F5 you cannot look left or right: those buttons pick the tire. The page is the last F1 to F9 page you opened (or flipped to).</div>
+      <label class="check"><input type="checkbox" id="k-kill"> Hold left Ctrl and press numpad minus 5 times to close NR2003 at once</label>
+      <div class="small muted">For online endurance races: it drops you from the server so another driver can take over. NR2003 is closed straight away without saving anything.</div>
+      <div class="small" id="k-state"></div>
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <h3 style="margin:0">When NR2003 starts</h3>
+      <div class="small muted">Written to NR2003's own app.ini and player.ini just before All In One NR2003 starts the game.</div>
+      <label class="field">Player <select id="p-player"></select></label>
+      <label class="field">Low speed steering ratio override <select id="p-steer">
+        <option value="leave">Leave as it is in NR2003</option><option value="on">On</option><option value="off">Off</option>
+      </select></label>
+      <label class="check"><input type="checkbox" id="p-roof"> Turn roof flaps off for the next race only</label>
+      <div class="callout warn small">Not recommended for online races. Like NRAssistant, this is never saved: it applies to the next race All In One NR2003 starts, then roof flaps are put back on when NR2003 closes.</div>
+      <div class="small" id="p-note"></div>
+    </div></section>
+
+    <section class="card"><div class="body stack">
+      <h3 style="margin:0">Time in NR2003</h3>
+      <label class="check"><input type="checkbox" id="t-on"> Log my time in NR2003</label>
+      <div class="row"><label class="check"><input type="checkbox" id="t-skip"> Do not log sessions under</label> <input type="number" id="t-min" min="0" max="3600" step="10" style="width:80px"> seconds</div>
+      <div class="kv" id="t-kv"></div>
+      <div class="log mono" id="t-log"></div>
+      <div class="row"><button class="btn sm" id="t-open">Open the log file</button><button class="btn sm" id="t-reset">Reset the total</button></div>
+    </div></section>
+  </main>
+<script>
+(async () => {
+  const api = window.shl && window.shl.pitAssist;
+  const $ = (id) => document.getElementById(id);
+  const chip = $('chip');
+  if (!api) { chip.textContent = 'Not available'; return; }
+  let st = null, busy = false;
+  const dur = (s) => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} h ${m} min` : `${m} min ${s % 60} s`; };
+
+  const pagesEl = $('pages');
+  for (let p = 1; p <= 9; p++) {
+    const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" data-page="${p}"> F${p}`; pagesEl.appendChild(l);
+  }
+
+  function paint(s) {
+    st = s; const c = s.cfg;
+    $('k-flip').checked = c.keys.flip; $('k-saving').checked = c.keys.saving; $('k-kill').checked = c.keys.kill;
+    pagesEl.querySelectorAll('input').forEach((i) => { i.checked = c.keys.pages.includes(Number(i.dataset.page)); i.disabled = !c.keys.flip; });
+    const k = s.keys;
+    $('k-state').textContent = !k.wanted ? 'All keys off: nothing listens to the keyboard.'
+      : !s.running ? 'On. The keys start working when NR2003 runs.'
+      : k.state === 'on' ? 'Working (NR2003 is running).' + (k.page ? ` Last pit page: F${k.page}.` : '')
+      : k.error ? 'Problem: ' + k.error : 'Starting…';
+    if (s.clashes && s.clashes.length) $('k-state').textContent += ' Warning: while NR2003 is in front these All In One NR2003 hotkeys will not work: ' + s.clashes.join('; ') + '.';
+    const sel = $('p-player'); const cur = c.player;
+    sel.innerHTML = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Leave as it is' + (s.players.last ? ` (now ${s.players.last.replace(/__/g, ' ')})` : ''); sel.appendChild(o0);
+    for (const p of s.players.list) { const o = document.createElement('option'); o.value = p.dir; o.textContent = p.name + (p.dir === s.players.last ? ' (last played)' : ''); sel.appendChild(o); }
+    if (cur && !s.players.list.some((p) => p.dir === cur)) { const o = document.createElement('option'); o.value = cur; o.textContent = cur + ' (not found)'; sel.appendChild(o); }
+    sel.value = cur;
+    $('p-steer').value = c.steerRatio;
+    $('p-roof').checked = s.roofFlapsNext;
+    $('p-note').textContent = !s.nrDir ? 'Set the NR2003 game path first (Before launch).' : s.roofFlapsPending ? 'Roof flaps are off for the race now running; they go back on when NR2003 closes.' : '';
+    $('t-on').checked = c.timeLog.on; $('t-skip').checked = c.timeLog.skipShort; $('t-min').value = c.timeLog.minSeconds;
+    const kv = [['Total', s.sessions ? `${dur(s.total)} in ${s.sessions} session${s.sessions === 1 ? '' : 's'}` : 'nothing logged yet'],
+      ['Since', s.since ? new Date(s.since).toLocaleDateString() : '—'],
+      ['This session', s.running ? dur(s.sessionSeconds) + ' (NR2003 is running)' : 'NR2003 is not running'],
+      ['Last session', s.lastSession ? dur(s.lastSession.seconds) : '—']];
+    $('t-kv').innerHTML = ''; for (const [a, b] of kv) { const x = document.createElement('span'); x.textContent = a; const y = document.createElement('span'); y.textContent = b; $('t-kv').append(x, y); }
+    $('t-log').textContent = s.log.length ? s.log.join('\n') : 'No sessions logged yet.';
+    chip.textContent = s.running ? 'NR2003 running' : 'NR2003 closed';
+  }
+
+  async function save(patch) {
+    if (busy) return; busy = true;
+    try { paint(await api.set(patch)); } catch (e) { chip.textContent = 'Could not save: ' + e.message; }
+    busy = false;
+  }
+  const keysPatch = () => ({ keys: { flip: $('k-flip').checked, saving: $('k-saving').checked, kill: $('k-kill').checked,
+    pages: [...pagesEl.querySelectorAll('input:checked')].map((i) => Number(i.dataset.page)) } });
+  ['k-flip', 'k-saving', 'k-kill'].forEach((id) => $(id).addEventListener('change', () => save(keysPatch())));
+  pagesEl.addEventListener('change', () => save(keysPatch()));
+  $('p-player').addEventListener('change', () => save({ player: $('p-player').value }));
+  $('p-steer').addEventListener('change', () => save({ steerRatio: $('p-steer').value }));
+  $('p-roof').addEventListener('change', () => save({ roofFlapsNext: $('p-roof').checked }));
+  const timePatch = () => ({ timeLog: { on: $('t-on').checked, skipShort: $('t-skip').checked, minSeconds: Number($('t-min').value) || 0 } });
+  ['t-on', 't-skip', 't-min'].forEach((id) => $(id).addEventListener('change', () => save(timePatch())));
+  $('t-open').addEventListener('click', async () => { const r = await api.openLog(); if (!r.ok) chip.textContent = 'Could not open the log: ' + (r.message || ''); });
+  $('t-reset').addEventListener('click', async () => {
+    if (!confirm('Reset the total time to zero? The session log file is kept unless you also choose to empty it next.')) return;
+    const empty = confirm('Also empty the session log file? (Cancel keeps it.)');
+    paint(await api.resetTimes(empty));
+  });
+  api.onChanged((s) => { if (!busy) paint(s); });
+  setInterval(() => { if (st && st.running && !busy) api.state().then(paint).catch(() => {}); }, 5000);
+  try { paint(await api.state()); } catch (e) { chip.textContent = 'Could not load: ' + e.message; }
+})();
+</script>
+<script src="ui.js"></script></body>
+</html>

@@ -71,6 +71,7 @@ code { background: #0b0d11; border: 1px solid var(--border2); padding: 1px 6px; 
         <div class="row"><input id="new-name" placeholder="Season name" style="flex:1"></div>
         <div class="row"><select id="new-series" style="flex:1"></select></div>
         <div class="row"><select id="new-system" style="flex:1" title="The official points system the season is scored with (it can be changed later in Points rules)"></select></div>
+        <div class="row"><select id="new-rel" style="flex:1" title="Who runs the allies and rivals of this season's counted races (it can be changed later in the Rivals tab)"><option value="racelab">Allies &amp; rivals: RaceLab (own ledger per season)</option><option value="aimod">Allies &amp; rivals: AIMOD rivals</option></select></div>
         <div class="row"><select id="new-link" style="flex:1" title="When you switch to this overlay series in All In One NR2003, this season becomes the active one"></select><button class="primary" id="btn-create">Create</button></div>
         <div class="muted" id="new-hint" style="font-size:12px"></div>
       </div>
@@ -208,14 +209,14 @@ function tabStandings() {
     '<button id="btn-export">Export HTML…</button></div>';
   if (!rows.length) return h + '<div class="empty">No races scored yet. Finish a race in NR2003 (or import AutoStages results under Setup &amp; import).</div>';
   const cutAfter = (!st.chase && st.phase === 'regular' && st.chaseRaces) ? st.chaseField : 0;
-  h += '<table><thead><tr><th>Pos</th><th></th><th>#</th><th>Driver</th><th class="r">Points</th><th class="r">' + (useLive ? 'This race' : 'Behind') + '</th><th class="r">Wins</th><th class="r">Stage W</th><th class="r">Top 5</th><th class="r">Top 10</th><th class="r">Laps led</th><th class="r">Fast laps</th><th class="r">AFP</th><th class="r">GFP</th><th class="r">QP</th></tr></thead><tbody>';
+  h += '<table><thead><tr><th>Pos</th><th></th><th>#</th><th>Driver</th><th class="r">Points</th><th class="r">' + (useLive ? 'This race' : 'Behind') + '</th>' + (useLive ? '' : '<th class="r" title="Points behind the driver one place ahead">Next</th>') + '<th class="r">Wins</th><th class="r">Stage W</th><th class="r">Top 5</th><th class="r">Top 10</th><th class="r">Laps led</th><th class="r">Fast laps</th><th class="r">AFP</th><th class="r">GFP</th><th class="r">QP</th></tr></thead><tbody>';
   rows.forEach(r => {
     const d = useLive ? (r.liveDelta || 0) : (r.delta || 0);
     const cls = (st.chase || st.phase === 'complete') ? (r.inChase ? (r.alive === false ? 'out' : 'chase') : (r.inChase === false ? 'out' : '')) : '';
     h += `<tr class="${cls}"><td class="b">${r.rank}</td><td class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '▲' + d : d < 0 ? '▼' + (-d) : ''}</td><td>${esc(r.number)}</td><td class="b">${esc(r.name)}</td>` +
-      `<td class="r b">${r.points}</td><td class="r muted">${useLive ? (r.racePts ? '+' + r.racePts : '') : (r.rank === 1 ? '—' : r.behind)}</td>` +
+      `<td class="r b">${r.points}</td><td class="r muted">${useLive ? (r.racePts ? '+' + r.racePts : '') : (r.rank === 1 ? '—' : r.behind)}</td>${useLive ? '' : `<td class="r muted">${r.rank === 1 ? '—' : r.behindNext}</td>`}` +
       `<td class="r">${r.wins}</td><td class="r">${r.stageWins}</td><td class="r">${r.top5s}</td><td class="r">${r.top10s}</td><td class="r">${r.lapsLed}</td><td class="r">${r.fastestLaps}</td><td class="r">${r.afp || ''}</td><td class="r">${r.gfp}</td><td class="r">${r.qp}</td></tr>`;
-    if (cutAfter && r.rank === cutAfter) h += '<tr class="cut"><td colspan="15">▼ CHASE CUT LINE ▼</td></tr>';
+    if (cutAfter && r.rank === cutAfter) h += `<tr class="cut"><td colspan="${useLive ? 15 : 16}">▼ CHASE CUT LINE ▼</td></tr>`;
   });
   h += '</tbody></table><p class="muted" style="font-size:12px">AFP = average finishing position. GFP/QP (green-flag / quality passes) are estimated from live telemetry and can differ slightly from the sim\'s own view.</p>';
   return h;
@@ -228,15 +229,34 @@ function tabStats() {
   const v = (x) => (x == null || x === '' ? '<span class="muted">–</span>' : x);
   const cols = [['Races', r => r.races], ['Wins', r => r.wins], ['Win %', r => r.winPct + '%'], ['Poles', r => r.poles], ['Top 5', r => r.top5s], ['Top 10', r => r.top10s], ['Top 15', r => r.top15s], ['Top 20', r => r.top20s],
     ['Avg start', r => r.avgStart], ['Avg run', r => r.avgRun], ['Avg finish', r => r.afp || null], ['Best', r => r.bestFinish || null], ['Worst', r => r.worstFinish || null], ['Pos +/-', r => r.gained == null ? null : (r.gained > 0 ? '+' + r.gained : r.gained)],
-    ['Laps', r => r.lapsCompleted || null], ['Led', r => r.lapsLed], ['Races led', r => r.racesLed], ['Most led', r => r.mostLed], ['Lead-lap', r => r.leadLap], ['DNF', r => r.dnfs],
+    ['Laps', r => r.lapsCompleted || null], ['%LC', r => r.pctLC], ['Miles', r => r.miles], ['Led', r => r.lapsLed], ['%LOC', r => r.pctLOC], ['%LOT', r => r.pctLOT], ['Races led', r => r.racesLed], ['Most led', r => r.mostLed], ['Lead-lap', r => r.leadLap], ['DNF', r => r.dnfs],
     ['Stage W', r => r.stageWins], ['Stage top 10', r => r.stageTop10s], ['Fast laps', r => r.fastestLaps], ['Bonus pts', r => r.bonusPts], ['Pts / race', r => r.ptsPerRace], ['GFP', r => r.gfp], ['QP', r => r.qp],
     ['Incidents', r => (r.damage == null ? null : r.incidents)], ['Contacts', r => r.contacts], ['Damage', r => (r.damage == null ? null : r.damage.toFixed(2))], ['Cautions caused', r => r.cautionsCaused]];
   if (st.rows.some(r => r.playoffPoints != null)) cols.unshift(['Playoff pts', r => r.playoffPoints]);
   if (st.rows.some(r => r.dropped)) cols.push(['Dropped', r => r.dropped || null]);
-  let h = '<div class="tablewrap" style="overflow-x:auto"><table><thead><tr><th>Pos</th><th>#</th><th>Driver</th><th class="r">Points</th>' + cols.map(c => `<th class="r">${c[0]}</th>`).join('') + '</tr></thead><tbody>';
+  const tot = st.totals || {};
+  let h = `<div class="row"><b>Statistics through race ${st.racesRun}</b>${tot.laps ? `<span class="muted">· ${tot.laps} total laps${tot.miles ? ', ' + tot.miles + ' total miles' : ''} (races All In One NR2003 tracked)</span>` : ''}</div>`;
+  h += statLeaders(st) + statRecords(st);
+  h += '<div class="tablewrap" style="overflow-x:auto"><table><thead><tr><th>Pos</th><th>#</th><th>Driver</th><th class="r">Points</th>' + cols.map(c => `<th class="r">${c[0]}</th>`).join('') + '</tr></thead><tbody>';
   for (const r of st.rows) h += `<tr><td class="b">${r.rank}</td><td>${esc(r.number)}</td><td class="b">${esc(r.name)}</td><td class="r b">${r.points}</td>` + cols.map(c => `<td class="r">${v(c[1](r))}</td>`).join('') + '</tr>';
-  h += '</tbody></table></div><p class="muted" style="font-size:12px">Avg start / avg run (average running position, every lap) / laps / lead-lap / DNF come from races All In One NR2003 tracked: imported AutoStages races have no such data. Pos +/- = starting position minus finishing position, summed. Lead-lap = finishes on the lead lap.</p>';
+  h += '</tbody></table></div><p class="muted" style="font-size:12px">Avg start / avg run (average running position, every lap) / laps / lead-lap / DNF come from races All In One NR2003 tracked: imported AutoStages races have no such data. Pos +/- = starting position minus finishing position, summed. Lead-lap = finishes on the lead lap. %LC = laps completed out of the season\'s total laps; %LOC = laps led out of the driver\'s laps completed; %LOT = laps led out of the season\'s total laps; miles = laps times the track\'s length from its track.ini (as Score4 counts them).</p>';
   return h;
+}
+// Score4's "Top 5" boxes: the season leaders in each count
+function statLeaders(st) {
+  const L = (st.leaders || []).filter(x => x.rows.length);
+  if (!L.length) return '';
+  return '<div class="box"><h3>Season leaders</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px">' +
+    L.map(x => `<div><div class="b" style="text-transform:uppercase;font-size:12px;letter-spacing:.5px">${esc(x.label)}</div><table>` +
+      x.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="r b">${r.value}</td></tr>`).join('') + '</table></div>').join('') + '</div></div>';
+}
+// Score4's "General Statistics": the season's record races
+function statRecords(st) {
+  const R = st.records || [];
+  if (!R.length) return '';
+  const val = (r) => r.field === 'margin' ? Number(r.value).toFixed(3) + ' s' : r.field === 'running' || r.field === 'dnfs' ? r.value + ' car' + (r.value === 1 ? '' : 's') : r.value;
+  return '<div class="box"><h3>Season records</h3><div class="kv">' + R.map(r => `<b>${esc(r.label)}</b><span>${val(r)} — ${esc(r.track)}${r.date ? ' (' + esc(String(r.date).slice(0, 10)) + ')' : ''}${r.winner ? ', won by ' + esc(r.winner) : ''}</span>`).join('') +
+    '</div><div class="muted" style="font-size:12px">From races All In One NR2003 tracked. Margin = the second car\'s interval at the finish (races tracked since 1.0.94).</div></div>';
 }
 
 // the other championships: owners, manufacturers, teams (constructors), rookies
@@ -372,11 +392,44 @@ function tabCareer() {
   return h;
 }
 
-// rivalries that carry on from race to race (AIMOD's racing intensity & rivals)
+// the season's allies and rivals: RaceLab's (its own ledger per season, on only in races activated for the season) or AIMOD's
+let relInfo = null;
+async function loadRelInfo(id) {
+  try { relInfo = Object.assign({ _for: id }, await api.relationsInfo(id)); } catch (e) { relInfo = { _for: id }; }
+  if (tab === 'rivals' && state && state.season && state.season.id === id) render();
+}
+function relBox() {
+  const sys = (state.season && state.season.relations) || 'aimod', st = state.relations || (relInfo && relInfo.status) || {};
+  let h = '<div class="box"><h3>Allies &amp; rivals</h3><div class="row"><span>This season uses</span><select id="rel-system">' +
+    [['racelab', 'RaceLab allies &amp; rivals'], ['aimod', 'AIMOD rivals']].map(([v, l]) => `<option value="${v}" ${sys === v ? 'selected' : ''}>${l}</option>`).join('') + '</select></div>' +
+    `<div class="muted" id="rel-status">${esc(st.text || '')}</div>`;
+  // AIMOD's racing intensity is separate: it runs with RaceLab's allies & rivals or with AIMOD's rivals
+  const it = state.intensity || {};
+  h += '<div class="row" style="margin-top:8px"><span>AIMOD racing intensity</span><select id="rel-intensity" title="AIMOD\'s race-long aggression (AI Ownership: Racing intensity). It runs alongside RaceLab\'s allies and rivals, or with AIMOD\'s rivals."><option value="on"' + (it.on ? ' selected' : '') + '>On (AIMOD)</option><option value="off"' + (it.on === false ? ' selected' : '') + '>Off (NR2003\'s own)</option></select></div>' +
+    `<div class="muted" id="rel-intensity-status">${esc(it.text || '')}</div>`;
+  if (sys === 'racelab') {
+    h += '<div class="muted" style="margin-top:6px">RaceLab\'s allies and rivals (drafting partners, team help, grudges, retaliation and the markers over the cars) run only in a race you activate for this season ("Count this race"). The season keeps its own RaceLab relationship ledger: it is put in place when NR2003 is launched through All In One NR2003 for this season and saved back to the season when the game closes, so every season grows its own alliances and feuds and RaceLab\'s own file is left as it was. Outside counted races of a season set to RaceLab, RaceLab\'s allies and rivals are off. RaceLab must be switched on (RaceLab page) and NR2003 launched from All In One NR2003.</div>';
+    const sm = relInfo && relInfo._for === state.season.id && relInfo.summary;
+    if (sm) {
+      h += `<div class="row" style="margin-top:8px"><span><b>${sm.pairs}</b> driver pairs in the ledger · <b>${sm.rivalsCount}</b> rivals · <b>${sm.alliesCount}</b> allies</span></div>`;
+      const row = (r, kind) => `<tr><td class="b">${esc(r.a)} / ${esc(r.b)}</td><td>${kind}</td><td class="r">${r.ab}</td><td class="r">${r.ba}</td><td class="r">${r.pos}</td><td class="r">${r.neg}</td></tr>`;
+      if (sm.rivals.length || sm.allies.length) {
+        h += '<table><thead><tr><th>Drivers</th><th>Now</th><th class="r">A to B</th><th class="r">B to A</th><th class="r">Good</th><th class="r">Bad</th></tr></thead><tbody>' +
+          sm.rivals.map(r => row(r, r.level >= 3 ? 'INTENSE RIVALS' : r.level === 2 ? 'CONTACT RIVALS' : 'RIVALS')).join('') +
+          sm.allies.map(r => row(r, r.trusted ? 'TRUSTED ALLIES' : (r.team ? 'TEAMMATES' : 'ALLIES'))).join('') + '</tbody></table>';
+      }
+      h += '<div class="row"><button id="rel-seed" title="Copy RaceLab\'s own relationship file into this season">Start from RaceLab\'s current relationships</button><button class="danger" id="rel-clear">Clear this season\'s RaceLab relationships</button></div>';
+    } else h += '<div class="muted">Loading the ledger…</div>';
+  } else {
+    h += '<div class="muted" style="margin-top:6px">AIMOD\'s rivals (they run on AIMOD racing intensity, above: AIMOD window mode shadow or on): the feuds and grudges of every race that counts are saved below and carried into the next counted race at the level they ended at. A caution that a pair\'s run-in brings out settles it, as in AIMOD. RaceLab\'s allies and rivals stay off for this season.</div>';
+  }
+  return h + '</div>';
+}
+// rivalries that carry on from race to race (both systems: the feuds of every counted race)
 function tabRivals() {
   const list = state.rivals || [];
   const lvl = (r) => r.level >= 3 ? 'FEUD L3' : r.level === 2 ? 'FEUD L2' : r.level === 1 ? (r.holder ? 'GRUDGE (#' + esc(r.holder) + ')' : 'RIVALS') : 'settled';
-  let h = '<div class="box"><div class="muted">AIMOD\'s racing intensity &amp; rivals (AIMOD window → Racing intensity &amp; rivals, mode shadow or on): the feuds and grudges of every race that counts are saved here and carried into the next counted race at the level they ended at. A caution that a pair\'s run-in brings out settles it, as in AIMOD.</div></div>';
+  let h = relBox() + '<div class="box"><h3>Season feuds</h3><div class="muted">The rivalries of every race that counted (from the season\'s allies &amp; rivals system), saved with the race and carried on through the season.</div></div>';
   if (!list.length) return h + '<div class="empty">No rivalries yet.</div>';
   h += '<table><thead><tr><th>Cars</th><th>Drivers</th><th>Now</th><th class="r">Run-ins</th><th class="r">Races</th><th class="r">Settled</th><th class="r">Retaliations</th><th>Last</th><th></th></tr></thead><tbody>';
   for (const r of list) h += `<tr><td class="b">#${esc(r.a)} vs #${esc(r.b)}</td><td>${esc((r.names || []).filter(Boolean).join(' / '))}</td><td>${lvl(r)}</td><td class="r">${r.runins}</td><td class="r">${r.races}</td><td class="r">${r.settled || ''}</td><td class="r">${r.retaliations || ''}</td><td class="muted">${esc(r.last || '')}${r.lastRace ? ' (race ' + r.lastRace + ')' : ''}</td><td><button class="danger btn-rival-rm" data-k="${esc(r.key)}">Remove</button></td></tr>`;
@@ -385,13 +438,13 @@ function tabRivals() {
 
 function tabRaces() {
   if (!state.races.length) return '<div class="empty">No races yet.</div>';
-  let h = '<table><thead><tr><th>#</th><th>Track</th><th>Date</th><th>Winner</th><th class="r">Cars</th><th class="r">Stages</th><th class="r">Lead ch.</th><th class="r">Cautions</th><th class="r">Points</th><th>Source</th><th></th></tr></thead><tbody>';
+  let h = '<table><thead><tr><th>#</th><th>Track</th><th>Date</th><th>Winner</th><th>Pole</th><th class="r">Margin</th><th class="r">Cars</th><th class="r">Stages</th><th class="r">Lead ch.</th><th class="r">Cautions</th><th class="r">Points</th><th>Source</th><th></th></tr></thead><tbody>';
   state.races.forEach(r => {
     const s = r.stats || {};
-    h += `<tr class="race-row" data-id="${esc(r.id)}" style="cursor:pointer"><td class="b">${r.n}</td><td>${esc(r.track)}${r.exhibition ? ` <span class="tag">${esc(r.eventName || EXH[r.exhibition] || 'exhibition')}: no points</span>` : ''}</td><td class="muted">${esc(String(r.date || '').slice(0, 10))}</td><td>${esc(r.winner)}</td><td class="r">${r.cars}</td><td class="r">${r.stages}</td>` +
+    h += `<tr class="race-row" data-id="${esc(r.id)}" style="cursor:pointer"><td class="b">${r.n}</td><td>${esc(r.track)}${r.exhibition ? ` <span class="tag">${esc(r.eventName || EXH[r.exhibition] || 'exhibition')}: no points</span>` : ''}</td><td class="muted">${esc(String(r.date || '').slice(0, 10))}</td><td>${esc(r.winner)}</td><td class="muted">${esc(r.pole || '')}</td><td class="r muted">${r.margin != null ? Number(r.margin).toFixed(3) : ''}</td><td class="r">${r.cars}</td><td class="r">${r.stages}</td>` +
       `<td class="r">${s.leadChanges != null ? s.leadChanges : ''}</td><td class="r">${s.cautions != null ? s.cautions + (s.cautionLaps ? ' (' + s.cautionLaps + ' laps)' : '') : ''}</td><td class="r">${r.exhibition ? '—' : r.multiplier !== 1 ? '×' + r.multiplier : ''}</td>` +
       `<td class="muted">${esc(r.source || 'telemetry')}${r.provisional ? ' (left after flag)' : ''}</td><td><button class="danger btn-rm" data-id="${esc(r.id)}">Remove</button></td></tr>`;
-    if (openRace === r.id && raceCache[r.id]) h += `<tr><td colspan="11">${raceDetail(raceCache[r.id], r)}</td></tr>`;
+    if (openRace === r.id && raceCache[r.id]) h += `<tr><td colspan="13">${raceDetail(raceCache[r.id], r)}</td></tr>`;
   });
   return h + '</tbody></table>';
 }
@@ -401,11 +454,11 @@ function raceDetail(d, meta) {
   let h = '<div class="box" style="margin:6px 0">';
   if (d.race.stats) h += `<div class="row muted">${s.leadChanges} lead change${s.leadChanges === 1 ? '' : 's'} among ${s.leaders} leader${s.leaders === 1 ? '' : 's'} · ${s.cautions} caution${s.cautions === 1 ? '' : 's'} for ${s.cautionLaps} lap${s.cautionLaps === 1 ? '' : 's'}${d.race.laps ? ' · ' + d.race.laps + ' laps' : ''}${d.race.fastestLap ? ' · fastest lap ' + Number(d.race.fastestLap).toFixed(3) + ' s' : ''}</div>`;
   const bonus = (x) => [x.fastestPts ? '+' + x.fastestPts + ' FL' : '', x.ledPts ? '+' + x.ledPts + ' led' : '', x.mostLedPts ? '+' + x.mostLedPts + ' most led' : '', x.polePts ? '+' + x.polePts + ' pole' : '', x.qualPts ? '+' + x.qualPts + ' qual' : ''].filter(Boolean).join(' ');
-  h += '<table><thead><tr><th>Fin</th><th class="r">Start</th><th class="r">+/-</th><th>#</th><th>Driver</th><th class="r">Laps</th><th class="r">Led</th><th class="r">Avg run</th><th class="r">Best lap</th><th class="r">Finish pts</th><th class="r">Stage pts</th><th class="r">Bonus</th><th class="r">Total</th><th>Status</th></tr></thead><tbody>';
+  h += '<table><thead><tr><th>Fin</th><th class="r">Start</th><th class="r">+/-</th><th>#</th><th>Driver</th><th class="r">Interval</th><th class="r">Laps</th><th class="r">Led</th><th class="r">Avg run</th><th class="r">Best lap</th><th class="r">Finish pts</th><th class="r">Stage pts</th><th class="r">Bonus</th><th class="r">Total</th><th>Status</th></tr></thead><tbody>';
   e.forEach(x => {
     const g = x.startPos >= 1 ? x.startPos - x.finish : null;
     h += `<tr><td>${x.finish}</td><td class="r">${x.startPos || ''}</td><td class="r ${g > 0 ? 'up' : g < 0 ? 'down' : ''}">${g == null ? '' : g > 0 ? '+' + g : g}</td><td>${esc(x.number)}</td><td>${esc(x.name)}</td>` +
-      `<td class="r">${x.lapsCompleted != null ? x.lapsCompleted : ''}</td><td class="r">${x.ledLaps || ''}</td><td class="r">${x.avgRun || ''}</td><td class="r">${x.bestLap ? Number(x.bestLap).toFixed(3) : ''}</td>` +
+      `<td class="r muted">${x.finish === 1 ? '' : x.lapsDown > 0 ? '-' + x.lapsDown + ' lap' + (x.lapsDown === 1 ? '' : 's') : x.gap > 0 ? '-' + Number(x.gap).toFixed(3) : ''}</td><td class="r">${x.lapsCompleted != null ? x.lapsCompleted : ''}</td><td class="r">${x.ledLaps || ''}</td><td class="r">${x.avgRun || ''}</td><td class="r">${x.bestLap ? Number(x.bestLap).toFixed(3) : ''}</td>` +
       `<td class="r">${x.finishPts}</td><td class="r">${x.stagePts || ''}</td><td class="r muted">${bonus(x)}</td><td class="r b">${x.total}</td><td class="muted">${esc(x.status || '')}</td></tr>`;
   });
   h += '</tbody></table>';
@@ -470,6 +523,12 @@ function tabSetup() {
     <div class="muted" style="margin-bottom:6px">Bring over an existing AutoStages season. Race result HTML files keep full detail (stage results, laps led…); a SeasonInfo.xml only carries totals.</div>
     <div class="row"><button id="btn-imp-html">Import race result .html files…</button>
     <button id="btn-imp-xml" ${state.races.length ? 'disabled title="Only for a season with no races yet"' : ''}>Import SeasonInfo.xml totals…</button></div></div>
+    <div class="box"><h3>NR Career UI</h3>
+    <div class="muted" style="margin-bottom:6px">Move a season to or from <b>NR Career UI</b> (by Scott Boyden). Export: the schedule as a season .ini for its <b>Begin Career</b>, or the whole season (calendar, every race's results, the points system) as a career save for its Calendar <b>Load</b>. Import makes a new season here; nothing is overwritten.</div>
+    <div class="row"><label>Your driver name</label><input id="cui-driver" placeholder="as in NR2003's results, e.g. R Driver" style="width:220px"><label>Year</label><input id="cui-year" placeholder="auto" style="width:90px"></div>
+    <div class="row"><button id="cui-exp-json">Export career save…</button><button id="cui-exp-ini" ${state.schedule && (state.schedule.events || []).length ? '' : 'disabled title="This season has no schedule"'}>Export season .ini…</button>
+    <button id="cui-imp-json">Import career save…</button><button id="cui-imp-ini">Import season .ini…</button></div>
+    <div id="cui-result" class="muted"></div></div>
     <div class="box"><h3>Unassigned races</h3><div id="pending-list" class="muted">Loading…</div></div>`;
 }
 async function loadPending() {
@@ -598,6 +657,11 @@ function bindTab() {
     document.querySelectorAll('.al-rm').forEach(b => b.onclick = async () => { await call(api.aliasRemove(b.dataset.f), 'Merge undone'); await refresh(); await loadCareer(); });
   }
   if (tab === 'rivals') {
+    if (!relInfo || relInfo._for !== state.season.id) { relInfo = { _for: state.season.id }; loadRelInfo(state.season.id); }
+    $('rel-intensity') && ($('rel-intensity').onchange = async () => { const r = await call(api.setIntensity({ on: $('rel-intensity').value === 'on' }), 'Saved'); if (r && r.ok) await refresh(); else render(); });
+    $('rel-system') && ($('rel-system').onchange = async () => { const r = await call(api.setRelations({ id: state.season.id, system: $('rel-system').value }), 'Saved'); relInfo = null; if (r && r.ok) await refresh(); else render(); });
+    $('rel-seed') && ($('rel-seed').onclick = async () => { if (confirm('Replace this season\'s RaceLab relationships with a copy of RaceLab\'s own file?')) { await call(api.relationsSeed(state.season.id), 'Copied'); relInfo = null; render(); } });
+    $('rel-clear') && ($('rel-clear').onclick = async () => { if (confirm('Clear every RaceLab ally and rival of this season? This cannot be undone.')) { await call(api.relationsClear(state.season.id), 'Cleared'); relInfo = null; render(); } });
     document.querySelectorAll('.btn-rival-rm').forEach(b => b.onclick = async () => { await call(api.rivalRemove({ id: state.season.id, key: b.dataset.k }), 'Rivalry removed'); await refresh(); });
     $('btn-rivals-clear') && ($('btn-rivals-clear').onclick = async () => { if (confirm('Clear every rivalry of this season?')) { await call(api.rivalsClear(state.season.id), 'Rivalries cleared'); await refresh(); } });
   }
@@ -634,6 +698,31 @@ function bindTab() {
       if (r.errors && r.errors.length) toast(`Imported ${r.imported}. Problems: ${r.errors.join('; ')}`, true); else toast(`Imported ${r.imported} race(s)`);
       await refresh();
     };
+    const cuiSay = (t, err) => { const el = $('cui-result'); if (el) { el.textContent = t; el.style.color = err ? '#ff6b6b' : ''; } toast(t, err); };
+    const cuiOpts = () => ({ id: state.season.id, driver: $('cui-driver').value.trim(), year: $('cui-year').value.trim() });
+    try { $('cui-driver').value = localStorage.getItem('cuiDriver') || ''; } catch (_) {}
+    $('cui-driver').onchange = e => { try { localStorage.setItem('cuiDriver', e.target.value.trim()); } catch (_) {} };
+    $('cui-exp-json').onclick = async () => {
+      const r = await api.careeruiExportJson(cuiOpts());
+      if (!r || r.canceled) return;
+      if (!r.ok) return cuiSay(r.error || 'Export failed', true);
+      cuiSay(`Saved ${r.events} events and ${r.races} race result(s) to ${r.file}.` + (r.lost && r.lost.length ? ' NR Career UI has no ' + r.lost.join(', ') + '.' : '') + ' In NR Career UI: Calendar > Load.');
+    };
+    $('cui-exp-ini').onclick = async () => {
+      const r = await api.careeruiExportIni(cuiOpts());
+      if (!r || r.canceled) return;
+      if (!r.ok) return cuiSay(r.error || 'Export failed', true);
+      cuiSay(`Saved ${r.events} races to ${r.file}.` + (r.noTrack ? ` ${r.noTrack} race(s) have no track folder yet.` : '') + ' In NR Career UI: Begin Career, then pick this .ini.');
+    };
+    const cuiImported = async (r, what) => {
+      if (!r || r.canceled) return;
+      if (!r.ok) return cuiSay(r.error || 'Import failed', true);
+      const extra = [r.noTrack ? `${r.noTrack} race(s) need a track (Schedule tab)` : '', r.skipped && r.skipped.length ? 'not brought over: ' + r.skipped.join('; ') : '', r.errors && r.errors.length ? 'problems: ' + r.errors.join('; ') : ''].filter(Boolean).join('. ');
+      cuiSay(`New season "${r.name}": ${what(r)}.` + (extra ? ' ' + extra + '.' : ''), !!(r.errors && r.errors.length));
+      viewId = r.id; await refresh();
+    };
+    $('cui-imp-json').onclick = async () => cuiImported(await api.careeruiImportJson(), r => `${r.events} events, ${r.races} race(s) of results`);
+    $('cui-imp-ini').onclick = async () => cuiImported(await api.careeruiImportIni(), r => `${r.events} races` + (r.year ? ` (${r.year})` : ''));
     $('btn-imp-xml').onclick = async () => { const r = await call(api.importXml(state.season.id)); if (r && r.ok) toast(`Imported ${r.drivers} drivers, ${r.racesRun} race(s) of totals`); await refresh(); };
   }
 }
@@ -647,7 +736,7 @@ $('btn-arm').onclick = async () => {
 };
 $('btn-create').onclick = async () => {
   const name = $('new-name').value.trim() || ($('new-series').selectedOptions[0].textContent + ' ' + new Date().getFullYear());
-  const r = await call(api.create({ name, series: $('new-series').value, linkedSeries: $('new-link').value, system: $('new-system').value }), 'Season created');
+  const r = await call(api.create({ name, series: $('new-series').value, linkedSeries: $('new-link').value, system: $('new-system').value, relations: $('new-rel').value }), 'Season created');
   if (r && r.ok) { $('new-name').value = ''; viewId = r.id; await refresh(); }
 };
 $('new-series').onchange = () => { fillSystems(); updateHint(); };

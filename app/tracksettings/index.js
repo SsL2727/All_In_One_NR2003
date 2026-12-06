@@ -55,21 +55,24 @@ class TrackSettings {
     return { done, failed };
   }
   // the track's set is loaded: put the general settings aside first (once)
-  _enter(key) {
+  // `prior` (1.0.89): the settings as they were on the track being left, taken before the track changed. On a track change the
+  // other apps react first (AI Enhanced loads the new track's preset at once), so a snapshot taken now would save the new track's
+  // values as the old track's set or as the general settings.
+  _enter(key, prior) {
     const t = this.cfg(), set = t.tracks[key];
     if (!set) return;
     this._batch(() => {
-      if (!t.active) t.base = this.snapshot();
-      else if (t.active !== key && t.keepChanges && t.tracks[t.active]) t.tracks[t.active].data = this.snapshot();
+      if (!t.active) t.base = clone(prior || this.snapshot());
+      else if (t.active !== key && t.keepChanges && t.tracks[t.active]) t.tracks[t.active].data = clone(prior || this.snapshot());
       this._apply(set.data, 'loaded the settings saved for ' + set.name);
       t.active = key; this._save();
     });
   }
   // back to the general settings
-  _leave(why) {
+  _leave(why, prior) {
     const t = this.cfg();
     if (!t.active) return;
-    if (t.keepChanges && t.tracks[t.active]) { t.tracks[t.active].data = this.snapshot(); t.tracks[t.active].savedAt = new Date().toISOString(); }
+    if (t.keepChanges && t.tracks[t.active]) { t.tracks[t.active].data = clone(prior || this.snapshot()); t.tracks[t.active].savedAt = new Date().toISOString(); }
     const name = (t.tracks[t.active] && t.tracks[t.active].name) || t.active;
     this._batch(() => {
       if (t.base) this._apply(t.base, 'general settings back (' + why + ', left ' + name + ')');
@@ -80,12 +83,31 @@ class TrackSettings {
     let name = '';
     try { name = this.opts.trackName() || ''; } catch (e) { name = ''; }
     const key = keyOf(name), t = this.cfg();
-    if (this.track !== null && key === keyOf(this.track)) return this.state();
+    if (this.track !== null && key === keyOf(this.track)) {
+      // Keep the live track set current as settings are changed. Previously a
+      // track's snapshot was refreshed only when leaving it, so closing AIO
+      // or restarting NR2003 at the same track restored the older saved values.
+      if (key && t.auto && t.keepChanges && t.active === key && t.tracks[key]) {
+        const current = this.snapshot();
+        this._live = current;
+        if (JSON.stringify(current) !== JSON.stringify(t.tracks[key].data)) {
+          t.tracks[key].data = current;
+          t.tracks[key].savedAt = new Date().toISOString();
+          this._save();
+          this.log('kept setting changes for ' + t.tracks[key].name);
+        }
+      } else if (t.auto) this._live = this.snapshot();
+      return this.state();
+    }
+    // the settings from before the change (null at the first look, when nothing has reacted to a change yet)
+    const prior = this.track !== null && this._live ? this._live : null;
+    this._live = null;
     this.track = name;
+    if (key && t.lastTrack !== name) { t.lastTrack = name; this._save(); }   // offered first on the page while NR2003 is closed
     if (key) this.log('track loaded: ' + name + (t.tracks[key] ? ' (has saved settings)' : ''));
     if (!t.auto) { this.entry = key ? this.snapshot() : null; return this.state(); }
-    if (key && t.tracks[key]) this._enter(key);
-    else if (t.active) this._leave(key ? 'a track without its own settings' : 'no track loaded');
+    if (key && t.tracks[key]) this._enter(key, prior);
+    else if (t.active) this._leave(key ? 'a track without its own settings' : 'no track loaded', prior);
     this.entry = key && !t.active ? this.snapshot() : null;
     return this.state();
   }
@@ -167,12 +189,21 @@ class TrackSettings {
     if (t.auto) { this.track = null; this.tick(); }   // switched on at a track that has a set: load it now
     return this.state();
   }
+  // the track folders in NR2003's tracks folder (opts.listTracks), looked up again at most once a minute
+  folders() {
+    const now = Date.now();
+    if (!this._folders || now - this._foldersAt > 60000) {
+      this._foldersAt = now;
+      try { this._folders = (this.opts.listTracks ? this.opts.listTracks() : []).filter((n) => NAME_OK.test(n)).sort((a, b) => a.localeCompare(b)); } catch (e) { this._folders = []; }
+    }
+    return this._folders;
+  }
   state() {
     const t = this.cfg();
     const sections = Object.entries(this.sections).map(([k, s]) => ({ key: k, label: s.label, live: s.live !== false, note: s.note || '' }));
     const tracks = Object.entries(t.tracks).map(([key, v]) => ({ key, name: v.name || key, savedAt: v.savedAt || '', sections: Object.keys(v.data || {}) }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    return { auto: t.auto, keepChanges: t.keepChanges, track: this.track || '', trackKey: keyOf(this.track), active: t.active, activeName: t.active && t.tracks[t.active] ? t.tracks[t.active].name : '', tracks, sections };
+    return { auto: t.auto, keepChanges: t.keepChanges, track: this.track || '', lastTrack: t.lastTrack || '', folders: this.folders(), trackKey: keyOf(this.track), active: t.active, activeName: t.active && t.tracks[t.active] ? t.tracks[t.active].name : '', tracks, sections };
   }
 }
 

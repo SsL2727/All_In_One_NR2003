@@ -31,6 +31,7 @@
       <div class="big">Settings for each track</div>
       <div class="muted">Save your settings for one track and they load by themselves whenever NR2003 loads that track. A set belongs to the track's <b>folder</b> (the name in NR2003's tracks folder, such as <span class="folder">daytona_bbmc_2020</span>), so two versions of Daytona keep their own settings. At a track without a set, your general settings are used. When you leave a track that has a set, or close NR2003, your general settings come back.</div>
       <div class="now" id="now">—</div>
+      <div class="row"><span class="muted small">Track:</span><input type="text" id="pick" list="folders" placeholder="pick or type a track folder" maxlength="64" style="min-width:260px"><datalist id="folders"></datalist><span class="muted small" id="pick-note"></span></div>
       <div class="row">
         <button class="btn primary" id="save-now" disabled>Save current settings for this track</button>
         <button class="btn" id="general" disabled>Back to general settings</button>
@@ -71,12 +72,20 @@ function paint() {
     : 'NR2003 has <b class="folder">' + esc(S.track) + '</b> loaded. ' + (S.active ? 'Its saved settings are in use.' : has ? 'It has saved settings (they load when automatic loading is on).' : 'No settings saved for it: your general settings are in use.');
   $('status').textContent = S.active ? 'Using ' + (S.activeName || S.active) : 'General settings';
   $('status').className = 'chip ' + (S.active ? 'ok' : 'plain');
-  $('save-now').disabled = busy || !S.track;
-  $('save-now').textContent = has ? 'Update the settings saved for this track' : 'Save current settings for this track';
+  // the track to save for: the one NR2003 has loaded, else the one picked here (NR2003 closed: the last track it loaded at first)
+  const dl = $('folders'), list = S.folders || [];
+  if (dl.dataset.n !== String(list.length)) { dl.innerHTML = list.map((f) => `<option value="${esc(f)}">`).join(''); dl.dataset.n = String(list.length); }
+  const pick = $('pick');
+  if (S.track) { pick.value = S.track; pick.disabled = true; }
+  else { pick.disabled = busy; if (!pick.dataset.touched && !pick.value) pick.value = S.lastTrack || ''; }
+  const target = (pick.value || '').trim(), tkey = target.toLowerCase(), thas = S.tracks.some((t) => t.key === tkey);
+  $('pick-note').textContent = S.track ? 'loaded in NR2003' : !target ? (list.length ? list.length + ' track folders found' : 'NR2003 is closed: type the track folder name') : (list.length && !list.some((f) => f.toLowerCase() === tkey) ? 'not in your tracks folder' : (S.lastTrack && tkey === S.lastTrack.toLowerCase() ? 'the last track NR2003 loaded' : ''));
+  $('save-now').disabled = busy || !target;
+  $('save-now').textContent = (S.track ? has : thas) ? 'Update the settings saved for ' + (S.track ? 'this track' : target) : 'Save current settings for ' + (S.track ? 'this track' : (target || 'this track'));
   $('general').disabled = busy || !S.active;
   $('auto').checked = !!S.auto; $('keep').checked = !!S.keepChanges;
   $('auto').disabled = $('keep').disabled = busy;
-  $('list').innerHTML = !S.tracks.length ? 'None yet. Load a track in NR2003, set things up the way you want them there, then press Save.'
+  $('list').innerHTML = !S.tracks.length ? 'None yet. Pick a track above (or load it in NR2003), set things up the way you want them there, then press Save.'
     : '<table class="tracks"><thead><tr><th>Track folder</th><th>Saved</th><th></th></tr></thead><tbody>' + S.tracks.map((t) =>
       `<tr class="${t.key === S.active ? 'on' : ''}"><td class="folder">${esc(t.name)}${t.key === S.active ? ' <span class="chip ok">in use</span>' : ''}</td><td class="muted">${esc(when(t.savedAt))}</td>` +
       `<td class="acts"><button class="btn sm" data-load="${esc(t.key)}" ${busy || t.key === S.active ? 'disabled' : ''}>Load now</button> <button class="btn sm" data-copy="${esc(t.key)}" ${busy ? 'disabled' : ''} title="Copy these settings to the folder typed in the box under Options">Copy to it</button> <button class="btn sm danger" data-del="${esc(t.key)}" ${busy ? 'disabled' : ''}>Delete</button> <button class="btn sm" data-export="${esc(t.key)}" ${busy ? 'disabled' : ''} title="Save these settings to a file you can share">Export</button></td></tr>`).join('') + '</tbody></table>';
@@ -102,7 +111,8 @@ async function act(fn) {
   catch (e) { say('Could not do that: ' + (e.message || e), 'warn'); }
   finally { busy = false; try { S = await TS.state(); } catch (e) { /* keep */ } paint(); }
 }
-$('save-now').onclick = () => act(() => TS.save(''));
+$('save-now').onclick = () => { const n = S && S.track ? '' : $('pick').value.trim(); if (!(S && S.track) && !n) { say('Pick or type a track folder first.', 'warn'); return; } act(() => TS.save(n)); };
+$('pick').oninput = () => { $('pick').dataset.touched = '1'; paint(); };
 $('import').onclick = () => act(() => TS.importSet($('name').value.trim()));
 $('general').onclick = () => act(() => TS.load(''));
 $('save-named').onclick = () => { const n = $('name').value.trim(); if (!n) { say('Type the track\'s folder name first.', 'warn'); return; } act(() => TS.save(n)); };

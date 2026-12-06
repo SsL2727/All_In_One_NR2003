@@ -1,0 +1,315 @@
+rend_dxg.dll draw-budget edit
+================================================
+
+This is the manual edit for the stock DirectX renderer, rend_dxg.dll.
+There is no C source in this project. The lines below are the compiled
+instructions inside the DLL. A hex editor shows them as bytes. A
+disassembler shows them as the instructions written here.
+
+The stock file this was checked against is 794,624 bytes. In this
+project that file is 00_backups/backup_before_ingame_test/rend_dxg.dll.
+The patched result is the same size. Thirteen bytes change.
+
+Start from that stock DLL. The copy already in EXE/rend_dxg.dll is
+already patched, so these searches will not match it. rend_ogl.dll is
+a different renderer and does not contain these instructions.
+
+Change all ten sites. They are one patch. The capacity tests, the
+buffer sizes, and the reloads have to agree. Image base is 0x10000000.
+For these sites the file offset and the RVA are the same number, so a
+disassembler address is 0x10000000 plus the file offset.
+
+
+What the renderer was doing
+================================================
+
+rend_dxg.dll keeps one dynamic vertex buffer and one dynamic index
+buffer. Each frame it asks whether the incoming batch still fits.
+
+    room = capacity - incoming count
+    if the cursor is past that room, try the next buffer
+    if none fit, create another buffer at the same fixed capacity
+    then copy the batch in
+
+Stock capacity is 8,192 vertices and 32,768 indices. A batch larger
+than 8,192 vertices fails every existing buffer. The new buffer is
+still only 8,192 vertices, and the copy writes past the end. That is
+the crash with a replay camera on a high-poly wreck, and with one car
+body over 8,192 vertices in a single draw.
+
+The patched capacity is 32,768 vertices and 65,535 indices. Counts the
+old DLL already produced stay the same. Batches that used to overflow
+an 8,192-vertex buffer now fit.
+
+
+1. Vertex room, first walk
+================================================
+
+File offset 0x52EA0. Loaded address 0x10052EA0.
+Search once for:  B8 00 20 00 00 2B C2
+
+Stock:
+    mov    eax, 0x2000
+    sub    eax, edx
+
+    B8 00 20 00 00 2B C2
+
+Patched:
+    mov    eax, 0x8000
+    sub    eax, edx
+
+    B8 00 80 00 00 2B C2
+
+Change the single 20 byte to 80. eax is the room left in the current
+vertex buffer. 0x2000 is 8,192. 0x8000 is 32,768. edx is the incoming
+vertex count.
+
+
+2. Vertex room, second walk
+================================================
+
+File offset 0x531CB. Loaded address 0x100531CB.
+Search once for:  B9 00 20 00 00 56 2B CB
+
+Stock:
+    mov    ecx, 0x2000
+    sub    ecx, ebx
+
+    B9 00 20 00 00 56 2B CB
+
+Patched:
+    mov    ecx, 0x8000
+    sub    ecx, ebx
+
+    B9 00 80 00 00 56 2B CB
+
+Change the single 20 byte to 80. Same test as site 1, on the other
+vertex-buffer walk. ebx is the incoming vertex count.
+
+
+3. Index room, first walk
+================================================
+
+File offset 0x52FF1. Loaded address 0x10052FF1.
+Search once for:  B9 00 80 00 00 2B CE
+
+Stock:
+    mov    ecx, 0x8000
+    sub    ecx, esi
+
+    B9 00 80 00 00 2B CE
+
+Patched:
+    mov    ecx, 0xFFFF
+    sub    ecx, esi
+
+    B9 FF FF 00 00 2B CE
+
+Change 00 80 to FF FF. Those are the two bytes immediately after B9.
+ecx is the room left in the current index buffer. 0x8000 is 32,768.
+0xFFFF is 65,535. esi is the incoming index count.
+
+
+4. Index room, second walk
+================================================
+
+File offset 0x5330E. Loaded address 0x1005330E.
+Search once for:  B9 00 80 00 00 2B CA
+
+Stock:
+    mov    ecx, 0x8000
+    sub    ecx, edx
+
+    B9 00 80 00 00 2B CA
+
+Patched:
+    mov    ecx, 0xFFFF
+    sub    ecx, edx
+
+    B9 FF FF 00 00 2B CA
+
+Change 00 80 to FF FF, the two bytes after B9. Same test as site 3.
+edx is the incoming index count.
+
+
+5. CreateVertexBuffer byte length
+================================================
+
+File offset 0x53826. Loaded address 0x10053826.
+Search once for:  C1 E1 0D 51
+
+Stock:
+    mov    ecx, ebx
+    shl    ecx, 0x0D
+    push   ecx
+
+    8B CB  C1 E1 0D  51
+
+Patched:
+    mov    ecx, ebx
+    shl    ecx, 0x0F
+    push   ecx
+
+    8B CB  C1 E1 0F  51
+
+Change the 0D byte to 0F. ebx is the vertex stride. The shift is the
+buffer length passed to CreateVertexBuffer.
+
+    stride << 13  =  stride * 8,192
+    stride << 15  =  stride * 32,768
+
+This is the allocation that used to stay at 8,192 vertices after the
+fit test had already given up. It has to match sites 1 and 2.
+
+
+6. CreateIndexBuffer byte length
+================================================
+
+File offset 0x53870. Loaded address 0x10053870.
+Search once for:  6A 65 68 08 02 00 00 68 00 00 01 00
+
+Stock:
+    push   0x65          ; D3DFMT_INDEX16
+    push   0x208         ; dynamic, write-only
+    push   0x10000       ; 65,536 bytes = 32,768 indices
+
+    6A 65  68 08 02 00 00  68 00 00 01 00
+
+Patched:
+    push   0x65
+    push   0x208
+    push   0x1FFFE      ; 131,070 bytes = 65,535 indices
+
+    6A 65  68 08 02 00 00  68 FE FF 01 00
+
+Change only the last push, 00 00 01 00 to FE FF 01 00.
+Leave 6A 65 alone. That is the 16-bit index format.
+Leave 68 08 02 00 00 alone. That is the usage flags.
+
+0x1FFFE is 65,535 times 2 bytes. The call is CreateIndexBuffer.
+
+
+7 and 8. Reload the vertex cursor before the draw
+================================================
+
+File offset 0x5349C. Loaded address 0x1005349C.
+Search once for:  0F BF 43 02 0F BF 13
+
+Stock:
+    movsx  eax, WORD PTR [ebx+0x2]
+    movsx  edx, WORD PTR [ebx]
+
+    0F BF 43 02  0F BF 13
+
+Patched:
+    movzx  eax, WORD PTR [ebx+0x2]
+    movzx  edx, WORD PTR [ebx]
+
+    0F B7 43 02  0F B7 13
+
+Change both BF bytes to B7. Leave the 43 02 and the 13 alone.
+[ebx+2] is the vertex count word. [ebx] is the vertex base word.
+They are stored as 16-bit fields. movsx sign-extends them.
+32,768 (0x8000) and anything above it becomes negative, and
+DrawIndexedPrimitive then gets a bad base or count. movzx
+zero-extends, so 0 through 32,767 stay identical to the stock DLL
+and 32,768 through 65,535 stay positive.
+
+
+9. Reload the index count before DrawIndexedPrimitive
+================================================
+
+File offset 0x534D1. Loaded address 0x100534D1.
+Search once for:  0F BF 4F 02
+
+Stock:
+    movsx  ecx, WORD PTR [edi+0x2]
+
+    0F BF 4F 02
+
+Patched:
+    movzx  ecx, WORD PTR [edi+0x2]
+
+    0F B7 4F 02
+
+Change BF to B7. [edi+2] is the index count word. The instructions
+just below divide that count for triangle lists, strips, and fans,
+then pass it to DrawIndexedPrimitive.
+
+
+10. Reload the index base before DrawIndexedPrimitive
+================================================
+
+File offset 0x535A8. Loaded address 0x100535A8.
+Search once for:  0F BF 17
+
+Stock:
+    movsx  edx, WORD PTR [edi]
+
+    0F BF 17
+
+Patched:
+    movzx  edx, WORD PTR [edi]
+
+    0F B7 17
+
+Change BF to B7. [edi] is the index base word. It is pushed as the
+base vertex for the draw. This search hits once in the stock DLL.
+If it hits more than once, stop. The file is not the stock DLL.
+
+
+Check the finished file
+================================================
+
+The file length stays 794,624 bytes.
+These thirteen bytes are the whole patch:
+
+    0x52EA2   20 -> 80
+    0x531CD   20 -> 80
+    0x52FF2   00 -> FF
+    0x52FF3   80 -> FF
+    0x5330F   00 -> FF
+    0x53310   80 -> FF
+    0x53828   0D -> 0F
+    0x53878   00 -> FE
+    0x53879   00 -> FF
+    0x5349D   BF -> B7
+    0x534A1   BF -> B7
+    0x534D2   BF -> B7
+    0x535A9   BF -> B7
+
+A search that is missing, or that hits more than once, means this is
+not the stock DLL. Do not patch a different 00 20 00 00.
+
+
+What still stops a bigger draw
+================================================
+
+65,535 is the top of one index in this DLL. CreateIndexBuffer is still
+D3DFMT_INDEX16, and the mesh words being copied are already 16-bit.
+One mesh cannot name a vertex past 65,535.
+
+32,768 vertices is the largest power-of-two cap that still fits the
+batch record. The record stores the base and the count as 16-bit
+fields. 65,536 stored in that word is 0. A 65,535 vertex buffer would
+need the length to stop being a shift (stride * 65535) and would also
+need the signed index test below. That build has not been made.
+
+One submission path still treats the index count as a signed word.
+Loaded address 0x10032078 is cmp word [packet+2], 0 then jle. A count
+of 32,768 or more looks negative there, so that path skips the draw.
+The other indexed draws go through the movzx at site 9. This patch
+does not change 0x10032078.
+
+The live cursors are already 32-bit. The 16-bit clip is the snapshot
+into the batch record (vertex snapshot at 0x100532D0, index snapshot
+at 0x10053400). Widening those words changes the scene-object layout.
+That is not a one-byte edit.
+
+The slot table at 0x100C3678 is 256 records, used as two halves of
+128. This patch does not grow it. A frame that needs more distinct
+dynamic buffers than that half can still walk off the table.
+
+When the current buffer does not fit, the existing code already opens
+another one. The crash was that the new one was still 8,192 vertices.
+Splitting one mesh across buffers would be new code.

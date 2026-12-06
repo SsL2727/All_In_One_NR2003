@@ -21,6 +21,7 @@ function bind() {
     SetForegroundWindow: user32.func('bool __stdcall SetForegroundWindow(void *hwnd)'),
     MapVirtualKeyW: user32.func('uint32 __stdcall MapVirtualKeyW(uint32 code, uint32 type)'),
     keybd_event: user32.func('void __stdcall keybd_event(uint8 vk, uint8 scan, uint32 flags, uintptr_t extra)'),
+    SetWindowPos: user32.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32 flags)'),
   };
   return api;
 }
@@ -46,6 +47,18 @@ function gameRect(pid) {
     try { a.EnumWindows(cb, 0); } finally { a.koffi.unregister(cb); }
     return best ? { left: best.left, top: best.top, width: best.width, height: best.height } : null;
   } catch (e) { return null; }
+}
+
+// put a window (Electron's getNativeWindowHandle() buffer) at the top of the topmost windows without moving, sizing or activating it:
+// SetWindowPos(HWND_TOPMOST, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE). Electron's own moveTop() sets the bounds again, which on a monitor
+// scaled or placed differently from the primary one can leave the window under a full-screen game there. -> true when done
+function raiseTopmost(handleBuf) {
+  try {
+    if (!handleBuf || handleBuf.length < 4) return false;
+    const a = bind();
+    const h = handleBuf.length >= 8 ? handleBuf.readBigUInt64LE(0) : BigInt(handleBuf.readUInt32LE(0));
+    return !!a.SetWindowPos(h, -1n, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+  } catch (e) { return false; }
 }
 
 // the game's biggest visible window handle (pointer), or null
@@ -96,4 +109,4 @@ function focusGame(pid) {
   try { const a = bind(); const h = gameHwnd(pid); if (h) a.SetForegroundWindow(h); } catch (e) { /* ignore */ }
 }
 
-module.exports = { gameRect, gameHwnd, pressKey, focusGame, vkOf };
+module.exports = { gameRect, gameHwnd, pressKey, focusGame, vkOf, raiseTopmost };

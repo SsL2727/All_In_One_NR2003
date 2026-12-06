@@ -1,249 +1,602 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
-<title>AI Enhanced</title><link rel="stylesheet" href="ui.css">
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>AI Enhanced</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  .page { max-width: 1040px; padding-bottom: 32px; }
-  .mods { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
-  .mod .body { display: flex; flex-direction: column; gap: 8px; }
-  .mod-head { display: flex; align-items: center; gap: 10px; }
-  .mod-head h3 { margin: 0; font-size: 14px; }
-  .mod-head .chip { margin-left: auto; }
-  .why { font-size: 12px; color: var(--yellow, #e0b040); }
-  .desc { color: var(--dim); font-size: 12px; line-height: 1.5; }
-  details.opts summary { cursor: pointer; font-size: 12px; color: var(--accent); }
-  .fields { display: grid; grid-template-columns: 1fr 110px; gap: 6px 10px; align-items: center; margin-top: 8px; }
-  .fields label { font-size: 12px; }
-  .fields label small { display: block; color: var(--dim); font-size: 11px; line-height: 1.35; }
-  .fields input[type=number] { width: 100px; }
-  .wide { grid-column: 1 / -1; }
-  .off .fields, .off details { opacity: .6; }
-  .preset-select { min-width: min(100%, 420px); }
-</style></head>
+  .mod { margin-bottom: 10px; }
+  .mod .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px 18px; margin-top: 10px; }
+  .mod .opts .field { justify-content: space-between; }
+  .mod .opts input[type=number] { width: 84px; }
+  .mod.off .desc2 { opacity: .8; }
+  .mod .mg-row { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .tablewrap { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); }
+  .tablewrap .table th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+  tr.cur td { background: #152033; }
+  .pre-name { font-weight: 600; } .pre-desc { color: var(--dim); font-size: 12px; white-space: pre-line; }
+</style>
+</head>
 <body>
-<header class="app-header"><h1>🛞 AI Enhanced</h1><span class="grow"></span><span class="chip plain" id="state">Loading…</span></header>
+<header class="app-header">
+  <h1>🛞 AI Enhanced</h1>
+  <span class="chip" id="chip-game">NR2003: —</span>
+  <span class="chip plain" id="chip-track">Track: —</span>
+  <span class="chip" id="chip-lines">Lap lines: —</span>
+  <span class="chip" id="chip-bounds">Lane limits: —</span>
+  <span class="grow"></span>
+  <span class="sub">AI Enhanced v0.2.2, built into All In One NR2003</span>
+</header>
+<nav class="tabs">
+  <button class="tab" data-tab="overview">Overview</button>
+  <button class="tab" data-tab="env">Grip &amp; rubber</button>
+  <button class="tab" data-tab="modes">Special modes</button>
+  <button class="tab" data-tab="aware">Awareness</button>
+  <button class="tab" data-tab="race">Race triggers</button>
+  <button class="tab" data-tab="lap">Lap files</button>
+  <button class="tab" data-tab="presets">Presets</button>
+  <button class="tab" data-tab="ini">INI files</button>
+  <button class="tab" data-tab="adv">Advanced &amp; log</button>
+</nav>
+
 <main class="page">
-  <section class="card hero"><div class="body stack">
-    <label class="check big"><input type="checkbox" id="enabled"> <b>All In One NR2003 runs AI Enhanced for me</b></label>
-    <div class="muted">Every AI Enhanced setting is made here and its own window stays out of the way. All In One NR2003 ticks the same boxes in AI Enhanced and presses its own Apply buttons, so AI Enhanced works exactly as if you had set it up yourself (its checks and its "Optimize INI Settings" included). Each special mode also needs AI Enhanced as its owner in <a href="#" id="own-link">AI Ownership</a>; one given to another app or to NR2003 stays off.</div>
-    <div class="row wrap">
-      <label class="check"><input type="checkbox" id="start-game"> Start AI Enhanced when NR2003 starts</label>
-      <label class="check"><input type="checkbox" id="hide"> Hide AI Enhanced's window</label>
-      <label class="check"><input type="checkbox" id="on-start"> Start AI Enhanced when All In One NR2003 starts</label>
+
+<!-- ═════════════ OVERVIEW ═════════════ -->
+<section class="tabpanel" data-panel="overview">
+  <div class="card" id="master">
+    <div class="body">
+      <div class="switch-row" style="padding:2px 0">
+        <label class="switch"><input type="checkbox" id="enabled"><span class="knob"></span></label>
+        <div class="txt"><div class="ttl" id="master-title" style="font-size:15px">AI Enhanced is OFF</div>
+          <div class="desc">Changes AI grip by lane, builds rubber, and includes AI Enhanced's drafting, MultiGroove, and awareness modes. The original AI Enhanced can run beside it with separate priority controls.</div></div>
+      </div>
     </div>
-    <div class="row"><button class="btn sm" id="launch">Start AI Enhanced now</button><span class="small muted" id="live"></span></div>
-    <div class="callout warn hide" id="note"></div>
-  </div></section>
-
-  <h2 class="group-title" style="margin:18px 2px 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)">Presets</h2>
-  <section class="card"><div class="body stack">
-    <div class="row wrap">
-      <label for="preset-select">AI Enhanced preset</label>
-      <select id="preset-select" class="preset-select" disabled><option>Loading presets…</option></select>
-      <button class="btn sm primary" id="preset-apply" disabled>Load preset</button>
+  </div>
+  <div class="card tone-blue" id="dry-box">
+    <div class="body">
+      <div class="switch-row" style="padding:2px 0">
+        <label class="switch"><input type="checkbox" id="dryRun"><span class="knob"></span></label>
+        <div class="txt"><div class="ttl" id="dry-title">Read-only test mode</div><div class="desc" id="dry-sub"></div></div>
+      </div>
     </div>
-    <div class="muted small" id="preset-description"></div>
-    <div class="muted small" id="preset-status">The Train presets include saved race.lp, minrace.lp and maxrace.lp edits. AIO applies those lines in game memory without changing the track files.</div>
-  </div></section>
+  </div>
+  <div class="callout err" id="err" style="display:none"></div>
+  <div class="callout warn" id="note" style="display:none"></div>
+  <div class="callout warn" id="module-warnings" style="display:none"></div>
 
-  <h2 class="group-title" style="margin:18px 2px 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)">Special modes</h2>
-  <div class="mods" id="mods"></div>
+  <div class="grid c2">
+    <div class="card"><div class="head"><h2>Right now</h2></div>
+      <div class="body"><dl class="kv" id="now">
+        <dt>Track</dt><dd id="now-track">—</dd><dt>Preset</dt><dd id="now-preset">—</dd><dt>Grip</dt><dd id="now-grip">—</dd><dt>Rubber</dt><dd id="now-rubber">—</dd>
+      </dl></div></div>
+    <div class="card"><div class="head"><h2>How it works</h2></div>
+      <div class="body help">Built into All In One NR2003 from AI Enhanced. It reads where the AI cars are, works out grip and engine factors, and writes them into NR2003. It starts in <b>read-only test mode</b> (nothing is changed in the game). Everything is put back when you switch it off or close All In One NR2003.</div></div>
+  </div>
+</section>
 
-  <h2 class="group-title" style="margin:18px 2px 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)">Environment</h2>
-  <div class="mods" id="env"></div>
+<!-- ═════════════ GRIP & RUBBER ═════════════ -->
+<section class="tabpanel" data-panel="env">
+  <div class="card">
+    <div class="head"><h2>Grip by lane</h2></div>
+    <div class="body stack">
+      <div class="row">
+        <label class="field"><span class="lab">Base grip multiplier</span><input type="number" step="0.01" min="0" id="eg-base"></label>
+        <label class="field"><span class="lab">Maxrace line (left bound)</span><input type="number" step="0.01" min="0" id="eg-max"></label>
+        <label class="field"><span class="lab">Minrace line (right bound)</span><input type="number" step="0.01" min="0" id="eg-min"></label>
+      </div>
+      <div class="help">Grip is the base value times a value that slides from the minrace line's number (on and right of the minrace line) to the maxrace line's number (on and left of the maxrace line).</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Rubber build-up</h2></div>
+    <div class="body stack">
+      <div class="row">
+        <label class="check"><input type="checkbox" id="rb-active"> Rubber build-up</label>
+        <label class="field"><span class="lab">Rubbering rate</span><input type="number" step="0.1" min="0" id="rb-rate"></label>
+        <label class="field"><span class="lab">Grip multiplier at max rubber</span><input type="number" step="0.01" min="0" id="rb-grip"></label>
+        <button class="btn sm" id="rb-clean">Clean track</button>
+      </div>
+      <hr class="sep" style="margin:2px 0">
+      <div class="switch-row" style="padding:0"><label class="switch"><input type="checkbox" id="rd-on"><span class="knob"></span></label>
+        <div class="txt"><div class="ttl">Random rubber</div><div class="desc">All In One NR2003 picks the rate and the grip multiplier at random inside these limits.</div></div></div>
+      <div class="row" id="rd-row">
+        <label class="field"><span class="lab">Rate from</span><input type="number" step="0.1" min="0" id="rd-rmin"> to <input type="number" step="0.1" min="0" id="rd-rmax"></label>
+        <label class="field"><span class="lab">Grip multiplier from</span><input type="number" step="0.01" min="0" id="rd-gmin"> to <input type="number" step="0.01" min="0" id="rd-gmax"></label>
+        <label class="check"><input type="checkbox" id="rd-each"> new roll every session</label>
+        <button class="btn sm" id="rd-roll">Roll now</button>
+      </div>
+      <div class="help" id="rd-now"></div>
+      <div class="help" id="rb-stat"></div>
+    </div>
+  </div>
+</section>
+
+<section class="tabpanel" data-panel="modes">
+  <div class="callout info">These modes are off by default. They pause while NR2003 is under caution and resume at green. Pit adjustments only change a car's speed after a stop; AIMOD still runs the pit strategy.</div>
+  <div id="mods"></div>
+</section>
+<section class="tabpanel" data-panel="aware">
+  <div class="card" id="aw-master">
+    <div class="body stack">
+      <div class="switch-row" style="padding:2px 0">
+        <label class="switch"><input type="checkbox" id="aw-on"><span class="knob"></span></label>
+        <div class="txt"><div class="ttl" style="font-size:15px">Awareness <span class="chip plain" id="aw-chip" style="margin-left:8px">off</span></div>
+          <div class="desc">The AI drivers recognise the situation around them in a few scenarios and act on it: they brake early for a wreck, slow lapped cars get out of the leaders' way, the leader blocks, team mates work together, a few cars hang back. Choose below which of these you want.</div></div>
+      </div>
+      <div class="callout warn" style="margin:0">Beta, as in the original. Ported from AI Enhanced's code but not compared with the running original; it may not mix well with MultiGroove or Tandem Drafting. Test it in a race you do not mind losing.</div>
+      <div class="small muted" id="aw-live"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>What the AI does</h2></div>
+    <div class="body stack" id="aw-features"></div>
+  </div>
+
+  <div class="card" id="aw-teams-card">
+    <div class="head"><h2>Teams and manufacturers</h2><span class="grow"></span><span class="chip plain" id="aw-teams-chip">—</span></div>
+    <div class="body stack">
+      <div class="help">Each AI car's number, driver, make and team, read from the car files of the race that is loaded. With Drafting Teamwork on, teams and manufacturers work together in certain limited ways, and a team mate behind a slow car or in front of the leader is treated differently from a stranger.</div>
+      <div class="tablewrap" style="max-height:340px"><table class="table" id="aw-teams"><thead><tr><th class="n">Slot</th><th>#</th><th>Driver</th><th>Make</th><th>Team</th></tr></thead><tbody></tbody></table></div>
+      <div class="small muted" id="aw-teams-note"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>Fine tuning</h2></div>
+    <div class="body stack">
+      <div class="help">The numbers behind the choices above (AI Enhanced's own defaults). Brake for Wrecks and Drafting Teamwork have none: their odds, times and distances are fixed, as in the original.</div>
+      <div class="opts" id="aw-opts" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 18px"></div>
+      <div><button class="btn sm ghost" id="aw-reset">Reset to defaults</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="tabpanel" data-panel="lap">
+  <div class="card"><div class="head"><h2>Advanced lap-line editor</h2><span class="grow"></span><button class="btn" id="open-lap-editor">Advanced Editor</button></div><div class="body"><div class="help">AI Enhanced's Lap File Editor: the track unrolled into a strip from Lap Start (bottom) to Lap Finish (top). Drag the minrace / race.lp / maxrace boxes to move a whole line, drag a point to move part of a line (smoothed over the Smooth radius), Shift-drag a point to change its speed. Save &amp; Close writes the lines the way AI Enhanced does (and switches on preset lap data for this track). The orange line is the track's wall, read from the track's own geometry. With NR2003 closed you can still look at any track's lap files and its walls (pick it in the editor).</div>
+    <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" data-lp-load="race">Load Lap File: race</button><button class="btn sm" data-lp-load="maxrace">Load Lap File: maxrace</button><button class="btn sm" data-lp-load="minrace">Load Lap File: minrace</button></div>
+    <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><button class="btn sm" data-lp-save="race">Save race as…</button><button class="btn sm" data-lp-save="maxrace">Save maxrace as…</button><button class="btn sm" data-lp-save="minrace">Save minrace as…</button><span class="muted small" id="lp-note"></span></div></div></div>
+</section>
+
+<!-- ═════════════ PRESETS ═════════════ -->
+<section class="tabpanel" data-panel="race">
+  <div class="card tone-blue"><div class="body">
+    <div class="switch-row"><label class="switch"><input type="checkbox" id="tr-enabled"><span class="knob"></span></label><div class="txt"><div class="ttl">Enable lap triggers</div><div class="desc">Triggers use NR2003's live race lap, race distance and flag state. A pre-trigger snapshot is restored at a restart, then the latest scheduled preset and Restart presets are applied.</div></div></div>
+    <div class="help">All In One NR2003 must also have the AI Enhanced switch enabled. Deep-copy files embed the selected presets; shallow-copy files keep references to your All In One NR2003 preset files.</div><div class="help" id="tr-status" style="margin-top:8px">Waiting for a race.</div>
+  </div></div>
+  <div class="card"><div class="head"><h2>Race trigger list</h2><span class="grow"></span><button class="btn sm" id="tr-load">Load race…</button><button class="btn sm" id="tr-save-shallow">Save shallow…</button><button class="btn sm" id="tr-save-deep">Save deep…</button></div>
+    <div class="body stack">
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <label class="field"><span class="lab">Condition</span><select id="tr-type"><option value="fixed">Fixed lap</option><option value="range">Random lap range</option><option value="percent">Percent of race</option><option value="percent_range">Random percent range</option><option value="laps_to_go">Laps to go</option><option value="laps_to_go_range">Random laps-to-go range</option><option value="yellow">Yellow flag</option><option value="restart">Restart</option></select></label>
+        <label class="field"><span class="lab" id="tr-label-a">Lap</span><input type="number" id="tr-a" min="1" value="10" style="width:90px"></label>
+        <label class="field" id="tr-field-b" style="display:none"><span class="lab" id="tr-label-b">Through</span><input type="number" id="tr-b" min="1" value="20" style="width:90px"></label>
+        <label class="field"><span class="lab">Preset</span><select id="tr-preset" style="min-width:200px"></select></label>
+        <label class="check"><input type="checkbox" id="tr-random">Random preset</label><button class="btn sm ghost" id="tr-folder">Preset folder…</button><span class="muted small" id="tr-folder-name">No folder selected</span>
+        <label class="field" style="flex:1;min-width:180px"><span class="lab">Description (optional)</span><input id="tr-desc" maxlength="500"></label>
+        <button class="btn primary" id="tr-add">Add trigger</button><button class="btn ghost" id="tr-cancel" style="display:none">Cancel edit</button>
+      </div>
+      <div class="tablewrap"><table class="table" id="tr-table"><thead><tr><th>Condition</th><th>Preset</th><th>Description</th><th>State</th><th></th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="tabpanel" data-panel="presets">
+  <div class="card">
+    <div class="body stack">
+      <div class="row">
+        <label class="check"><input type="checkbox" id="auto"> Load a track's preset automatically when that track loads</label>
+        <span class="spacer"></span>
+        <button class="btn sm" id="imp">Import a preset file…</button>
+        <button class="btn sm" id="save-preset">Save current setup as preset…</button>
+        <button class="btn sm ghost" id="restore-builtins" title="Reload the immutable original built-in presets">Restore built-in presets</button>
+      </div>
+      <div class="help" id="cur-preset"></div>
+      <div class="tablewrap"><table class="table" id="presets"><thead><tr><th></th><th>Preset</th><th>Sets here</th><th>Other included settings</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="help">Built-in presets are kept unchanged. Save your current grip, rubber, INI, special-mode, and loaded lap-line setup under a new name. Settings for features not yet available here are shown in the final column.</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Lap lines of presets</h2></div>
+    <div class="body stack">
+      <label class="check"><input type="checkbox" id="lap-on"> Also load a preset's lap lines (race / minrace / maxrace) into the game</label>
+      <div class="help">Off by default: your track's own lap files are used. The lines inside AI Enhanced's presets can differ a lot from them: the Michigan preset moves minrace up to 7 m further out in turns 1-2 and 3-4, which puts the AI into the wall there.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════ INI ═════════════ -->
+<section class="tabpanel" data-panel="ini">
+  <div class="card">
+    <div class="head"><h2>The game's AI parameters (papy_ai.ini)</h2></div>
+    <div class="body stack">
+      <div class="help">The values NR2003 is using right now. Type a number to hold it in the game (it is put back if you clear it, switch AI Enhanced off, or close All In One NR2003). Only the ones you set are touched.</div>
+      <div class="row"><input type="text" id="ini-q" placeholder="filter, e.g. drafting" style="width:240px"><label class="check"><input type="checkbox" id="ini-only"> only the ones I set</label><label class="check"><input type="checkbox" id="ini-confirmed"> confirmed working only</label><span class="muted small" id="ini-n"></span></div>
+      <div class="tablewrap" style="max-height:60vh"><table class="table" id="ini"><thead><tr><th>Parameter</th><th>In the game</th><th>Your value</th><th></th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════ ADVANCED ═════════════ -->
+<section class="tabpanel" data-panel="adv">
+  <div class="card">
+    <div class="head"><h2>Which AI Enhanced runs</h2></div>
+    <div class="body stack">
+      <label class="check"><input type="radio" name="engine" value="builtin" id="eng-builtin"> <b>Built into All In One NR2003</b> (recommended): every tab here runs inside All In One NR2003. The AI Enhanced program is never started and you never need to open it.</label>
+      <label class="check"><input type="radio" name="engine" value="program" id="eng-program"> The original AI Enhanced v0_2_2b program, started hidden and set from its own page (the way All In One NR2003 worked up to 1.0.70).</label>
+      <div class="row"><button class="btn sm" id="eng-program-page">Open the AI Enhanced program's settings</button><span class="muted small" id="eng-note"></span></div>
+      <div class="help">Each special mode, grip and rubber run only while AI Ownership (AI Control Priority) gives them to AI Enhanced; a mode another app owns waits and says so on the Special modes tab.</div>
+    </div>
+  </div>
+  <div class="card"><div class="head"><h2>Log</h2></div><div class="body"><div class="log" id="log"></div><div class="help" style="margin-top:6px">Also written to aie.log in the All In One NR2003 data folder.</div></div></div>
+</section>
+
 </main>
+<script src="ui.js"></script>
 <script>
-const $ = (id) => document.getElementById(id), A = window.shl.aie, C = window.shl.aie.control;
-let S = null, busy = false, msg = '';
-let presets = [], presetState = null, presetSelection = '', presetBusy = false, presetMessage = '';
-const openOpts = new Set();      // Options panels kept open across repaints
-const DESC = {
-  tandem: 'Cars pair up, lock bumpers and pull away from the pack. Turn damage off. Cannot run together with MultiGroove.',
-  singlePack: 'If the pack splits into pieces, the cars ahead of the break slow down and wait for the rest. Not realistic, just for fun. Needs the track\'s lap files (AI Enhanced loads them with the track).',
-  sideDraft: 'Two cars side by side slow each other down; getting to another car\'s quarter panel slows it and takes away grip.',
-  pitAdjust: 'A small random change to each car\'s engine and chassis when it leaves the pits. (AIMOD does the same thing too.)',
-  longRun: 'Some cars get better over a long run and some worse, reset at each stop.',
-  multiGroove: 'Repaints the racing line so the AI use more than one groove. Cannot run together with tandem drafting.',
-  awareness: 'Slow cars move over, leaders block, drafting teamwork, brake for wrecks. Needs the track\'s lap files.',
-  selfSpins: 'AI cars can spin on their own. Needs the track\'s lap files.',
+const $ = (id) => document.getElementById(id), A = window.shl.aie;
+let presets = [], last = null;
+let editingTriggerId = '', editingTrigger = null, triggerFolder = '';
+const num = (id) => parseFloat($(id).value);
+const keep = (el) => document.activeElement === el;
+const setChip = (el, text, cls) => { el.textContent = text; el.className = 'chip' + (cls ? ' ' + cls : ''); };
+
+$('enabled').onchange = (e) => A.setConfig({ enabled: e.target.checked }).then(paint);
+const paintEngine = () => A.engineGet().then((r) => {
+  $('eng-builtin').checked = r.engine === 'builtin'; $('eng-program').checked = r.engine === 'program';
+  $('eng-program-page').disabled = r.engine !== 'program';
+  $('eng-note').textContent = r.engine === 'builtin' ? (r.programRunning ? 'The AI Enhanced program is running: close it, the built-in one waits while it runs.' : 'Built in: the AI Enhanced program is not needed.') : 'The program runs hidden; set it on its page.';
+}).catch(() => {});
+for (const b of document.querySelectorAll('input[name=engine]')) b.onchange = () => A.engineSet(b.value).then(() => { paintEngine(); A.getState().then(paint); });
+$('eng-program-page').onclick = () => A.openProgramPage();
+paintEngine(); setInterval(paintEngine, 5000);
+$('dryRun').onchange = (e) => {
+  if (!e.target.checked && !confirm('Turn read-only test mode OFF?\n\nAll In One NR2003 will then really change the grip of the AI cars in NR2003 (two driver-stat bytes per car) and the lines the AI follows. It is all put back when you switch this off or close All In One NR2003.')) { e.target.checked = true; return; }
+  A.setConfig({ dryRun: e.target.checked }).then(paint);
 };
-const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-function fields(group, values, off) {
-  const F = S.fields[group] || {};
-  return '<div class="fields">' + Object.entries(F).filter(([, f]) => f[7] !== false).map(([k, f]) => {
-    const [label, , min, max, step, help, type] = f, v = values[k];
-    const input = type === 'b'
-      ? `<input type="checkbox" data-g="${group}" data-k="${k}" data-t="b" ${v ? 'checked' : ''} ${busy || off ? 'disabled' : ''}>`
-      : `<input type="number" data-g="${group}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}" ${busy || off ? 'disabled' : ''}>`;
-    return `<label>${esc(label)}${help ? '<small>' + esc(help) + '</small>' : ''}</label><div>${input}</div>`;
-  }).join('') + '</div>';
+$('auto').onchange = (e) => A.setConfig({ autoPreset: e.target.checked }).then(paint);
+const env = () => A.setConfig({ envGrip: { base: num('eg-base'), maxrace: num('eg-max'), minrace: num('eg-min') } }).then(paint);
+['eg-base', 'eg-max', 'eg-min'].forEach(id => $(id).onchange = env);
+const rub = () => A.setConfig({ rubber: { active: $('rb-active').checked, rate: num('rb-rate'), gripMult: num('rb-grip') } }).then(paint);
+['rb-active', 'rb-rate', 'rb-grip'].forEach(id => $(id).onchange = rub);
+const rnd = () => A.setConfig({ random: { enabled: $('rd-on').checked, rateMin: num('rd-rmin'), rateMax: num('rd-rmax'), gripMin: num('rd-gmin'), gripMax: num('rd-gmax'), rollEachSession: $('rd-each').checked } }).then(paint);
+['rd-on', 'rd-rmin', 'rd-rmax', 'rd-gmin', 'rd-gmax', 'rd-each'].forEach(id => $(id).onchange = rnd);
+$('rd-roll').onclick = () => A.roll().then(paint);
+$('rb-clean').onclick = () => { if (confirm('Remove all rubber buildup from this track?')) A.cleanRubber(); };
+$('imp').onclick = () => A.importPreset().then(loadPresets);
+$('save-preset').onclick = async () => {
+  const name = prompt('Name for the new All In One NR2003 preset:');
+  if (!name || !name.trim()) return;
+  try { await A.savePreset(name.trim()); await loadPresets(); }
+  catch (e) { alert('Could not save preset: ' + (e.message || e)); }
+};
+$('restore-builtins').onclick = async () => {
+  const n = await A.restoreBuiltins(); await loadPresets();
+  $('cur-preset').textContent = `Restored ${n} original built-in presets. Built-ins stay locked; use Save current setup to make a separate copy.`;
+};
+
+function loadPresets() { return A.presets().then((p) => { presets = p; paintPresets(); }); }
+const triggerTypes = { fixed: 'Fixed lap', range: 'Random lap range', percent: 'Percent of race', percent_range: 'Random percent range', laps_to_go: 'Laps to go', laps_to_go_range: 'Random laps to go', yellow: 'Yellow', restart: 'Restart' };
+function paintTriggerPresetOptions() {
+  const sel = $('tr-preset'), old = sel.value;
+  sel.replaceChildren(); const blank = document.createElement('option'); blank.value = ''; blank.textContent = 'Choose preset…'; sel.appendChild(blank);
+  for (const p of presets) { const o = document.createElement('option'); o.value = p.id; o.textContent = `${p.name}${p.builtin ? '' : ' (yours)'}`; sel.appendChild(o); }
+  if ([...sel.options].some(o => o.value === old)) sel.value = old;
 }
-// MultiGroove: where its grooves run, and taking over from RaceLab's protected rows
-function mgBlock(g, m) {
-  const rl = g.bounds === 'racelab', notOwner = /AI Ownership gives this to/.test(m.why || '');
-  return `<div class="fields" style="grid-template-columns:1fr">
-      <label><input type="radio" name="mg-bounds" value="racelab" ${rl ? 'checked' : ''} ${busy ? 'disabled' : ''}> <b>Protected rows' track bounds (full width)</b><small>The same corridor RaceLab's protected rows use, line for line: maxrace.lp (inside) to minrace.lp (outside) of the loaded track. The grooves then spread across the whole corner, entry and exit too. AI Enhanced's own default (race.lp to minrace.lp) narrows where race.lp runs out by the wall, so the cars bunch near the outside there. All In One NR2003 restarts MultiGroove whenever the bounds or the track's lap files change, because AI Enhanced reads them only when MultiGroove starts.</small></label>
-      <label><input type="radio" name="mg-bounds" value="aie" ${!rl ? 'checked' : ''} ${busy ? 'disabled' : ''}> <b>AI Enhanced's own bounds</b><small>As set in AI Enhanced (by default race.lp to minrace.lp).</small></label>
-    </div>
-    <div class="muted small" id="mg-now">${esc(S.mgBounds || '')}</div>
-    ${notOwner || !m.on ? `<div class="row"><button class="btn sm primary" id="mg-take" ${busy ? 'disabled' : ''}>Use MultiGroove instead of RaceLab's protected rows</button></div>
-      <div class="muted small">Switches MultiGroove on and gives "Racing grooves" to AI Enhanced in AI Ownership. RaceLab's protected rows go off the next time All In One NR2003 launches NR2003 (RaceLab reads that only when it starts); its passing and safety checks keep running.</div>` : ''}`;
+function triggerFormType() {
+  const type = $('tr-type').value, isRange = ['range', 'percent_range', 'laps_to_go_range'].includes(type), noValues = type === 'yellow' || type === 'restart';
+  $('tr-field-b').style.display = isRange ? '' : 'none'; $('tr-a').parentElement.style.display = noValues ? 'none' : '';
+  $('tr-label-a').textContent = type.includes('percent') ? (isRange ? 'From %' : 'Race %') : type.includes('laps_to_go') ? (isRange ? 'Min laps to go' : 'Laps to go') : (isRange ? 'From lap' : 'Lap');
+  $('tr-label-b').textContent = type.includes('percent') ? 'Through %' : type.includes('laps_to_go') ? 'Max laps to go' : 'Through lap';
+  $('tr-a').max = type.includes('percent') ? '100' : '';
+  $('tr-b').max = type.includes('percent') ? '100' : '';
 }
-function modChip(m) {
-  if (!S.settings.enabled) return ['plain', m.on ? 'On' : 'Off'];
-  if (!m.on) return ['plain', 'Off'];
-  if (!S.attached) return ['warn', 'Waiting for AI Enhanced'];
-  if (m.running) return ['ok', 'Running'];
-  if (m.why) return ['warn', 'Held off'];
-  return ['warn', 'Applying…'];
-}
-function paint() {
-  if (!S) return;
-  const s = S.settings, on = s.enabled;
-  $('enabled').checked = on; $('start-game').checked = s.startWithGame; $('hide').checked = s.hideWindow; $('on-start').checked = !!S.onStart;
-  for (const id of ['enabled', 'start-game', 'hide', 'on-start']) $(id).disabled = busy;
-  $('start-game').disabled = $('hide').disabled = busy || !on;
-  $('launch').disabled = busy || S.running;
-  paintStatus();
-  $('mods').innerHTML = S.modules.map((m) => {
-    const [cls, txt] = modChip(m), g = s[m.key], hasOpts = !!S.fields[m.key];
-    return `<article class="card mod ${m.on ? '' : 'off'}"><div class="body">
-      <div class="mod-head"><label class="check"><input type="checkbox" data-mod="${m.key}" ${m.on ? 'checked' : ''} ${busy ? 'disabled' : ''}> <h3>${esc(m.name)}</h3></label><span class="chip ${cls}" data-chip="${m.key}">${txt}</span></div>
-      <div class="desc">${esc(DESC[m.key] || '')}</div>
-      <div class="why" data-why="${m.key}">${m.on && m.why ? esc(m.why) : ''}</div>
-      ${hasOpts ? `<details class="opts" data-opts="${m.key}" ${openOpts.has(m.key) ? 'open' : ''}><summary>Options</summary>${fields(m.key, g, false)}</details>` : ''}
-      ${m.key === 'multiGroove' ? mgBlock(g, m) : ''}
-    </div></article>`;
-  }).join('');
-  const e = S.env || {};
-  $('env').innerHTML = `<article class="card mod"><div class="body">
-      <div class="mod-head"><h3>Track grip</h3><span class="chip plain" id="grip-chip">${e.grip ? 'In AI Enhanced: ' + [e.grip.base, e.grip.maxrace, e.grip.minrace].map((x) => (x == null ? '?' : Math.round(x * 1000) / 1000)).join(' / ') : '—'}</span></div>
-      <div class="desc">Grip multipliers for all cars, by where they are across the track (owner in AI Ownership: track grip). 1.0 everywhere = no change.</div>
-      ${fields('grip', s.grip, false)}
-    </div></article>
-    <article class="card mod ${s.rubber.on ? '' : 'off'}"><div class="body">
-      <div class="mod-head"><label class="check"><input type="checkbox" id="rubber-on" ${s.rubber.on ? 'checked' : ''} ${busy ? 'disabled' : ''}> <h3>Rubber build-up</h3></label><span class="chip ${e.rubber ? 'ok' : 'plain'}" id="rubber-chip">${e.rubber ? 'Running' : 'Off'}</span></div>
-      <div class="desc">Rubber builds up where cars drive and gives more grip there (owner in AI Ownership: rubber).</div>
-      ${fields('rubber', s.rubber, s.rubberRandom.on)}
-      <label class="check"><input type="checkbox" id="rr-on" ${s.rubberRandom.on ? 'checked' : ''} ${busy ? 'disabled' : ''}> <b>Random rubber</b></label>
-      <div class="desc">A random rate and a random full-rubber grip, each between the two amounts below, picked again for every track NR2003 loads${s.rubberRandom.eachSession ? ' and every session' : ''}. They take the place of the two settings above.</div>
-      ${fields('rubberRandom', s.rubberRandom, !s.rubberRandom.on)}
-      <label class="check"><input type="checkbox" id="rr-session" ${s.rubberRandom.eachSession ? 'checked' : ''} ${busy || !s.rubberRandom.on ? 'disabled' : ''}> Pick again at the start of each session (practice, qualifying, race)</label>
-      <div class="row"><button class="btn sm" id="rr-roll" ${busy || !s.rubberRandom.on ? 'disabled' : ''}>Roll now</button><span class="small muted" id="rr-now">${rolledText()}</span></div>
-      <div class="row"><button class="btn sm" id="clean" ${busy || !on ? 'disabled' : ''}>Clean the track</button></div>
-    </div></article>`;
-  bind();
-}
-function rolledText() {
-  const r = S && S.rolled;
-  return r ? 'In use: rate ' + r.rate + ', grip at full rubber ' + r.gripMult + ' (' + r.why + ')' : '';
-}
-function paintStatus() {
-  const st = S.state, s = S.settings;
-  const chip = !s.enabled ? ['plain', 'AI Enhanced runs on its own'] : st === 'on' ? ['ok', 'All In One NR2003 runs AI Enhanced'] : st === 'unsupported' ? ['warn', 'Unknown AI Enhanced build'] : ['plain', 'Waiting for AI Enhanced'];
-  $('state').textContent = chip[1]; $('state').className = 'chip ' + chip[0];
-  $('live').textContent = (S.running ? 'AI Enhanced is running' : 'AI Enhanced is not running') + (S.attached && s.enabled ? (S.lapFiles ? ' · lap files loaded' : ' · lap files not loaded yet (they load with the track)') : '') + (msg ? ' · ' + msg : '');
-  const n = $('note'); const t = st === 'unsupported' || (S.reason && st !== 'off' && st !== 'on') ? S.reason : '';
-  n.textContent = t; n.classList.toggle('hide', !t || st === 'waiting');
-  if ($('rr-now')) $('rr-now').textContent = rolledText();
-  if ($('mg-now')) $('mg-now').textContent = S.mgBounds || '';
-  for (const m of S.modules) {
-    const c = document.querySelector(`[data-chip="${m.key}"]`), w = document.querySelector(`[data-why="${m.key}"]`);
-    if (c) { const [cls, txt] = modChip(m); c.className = 'chip ' + cls; c.textContent = txt; }
-    if (w) w.textContent = m.on && m.why ? m.why : '';
+function resetTriggerForm() { editingTriggerId = ''; editingTrigger = null; triggerFolder = ''; $('tr-add').textContent = 'Add trigger'; $('tr-cancel').style.display = 'none'; $('tr-type').value = 'fixed'; $('tr-a').value = '10'; $('tr-b').value = '20'; $('tr-preset').value = ''; $('tr-desc').value = ''; $('tr-random').checked = false; $('tr-folder-name').textContent = 'No folder selected'; syncRandomTrigger(); triggerFormType(); }
+function syncRandomTrigger() { const on = $('tr-random').checked; $('tr-preset').disabled = on; $('tr-folder').disabled = !on; $('tr-folder-name').style.maxWidth = on ? '220px' : '0'; $('tr-folder-name').style.overflow = 'hidden'; }
+function paintTriggers(s) {
+  if (!s || !$('tr-enabled')) return;
+  const cfg = s.config.triggers || { enabled: false, items: [] }, run = s.raceTriggers || {};
+  if (!keep($('tr-enabled'))) $('tr-enabled').checked = !!cfg.enabled;
+  $('tr-status').textContent = `${run.state || 'off'}${run.lap ? ` · lap ${run.lap}/${run.raceLaps || '?'}` : ''}${run.fired?.length ? ` · fired: ${run.fired.map(x => x.label).join(', ')}` : ''}`;
+  paintTriggerPresetOptions();
+  const fired = new Set((run.fired || []).map(x => x.id)), body = $('tr-table').querySelector('tbody'); body.textContent = '';
+  for (const t of cfg.items || []) {
+    const tr = document.createElement('tr'), cond = document.createElement('td');
+    cond.textContent = triggerTypes[t.type] || t.type;
+    if (t.type === 'fixed') cond.textContent += ` · lap ${t.lap_number || 1}`;
+    if (t.type === 'range') cond.textContent += ` · ${t.lap_min || 1}–${t.lap_max || 1}`;
+    if (t.type === 'percent') cond.textContent += ` · ${t.percent || 0}%`;
+    if (t.type === 'percent_range') cond.textContent += ` · ${t.percent_min || 0}–${t.percent_max || 0}%`;
+    if (t.type === 'laps_to_go') cond.textContent += ` · ${t.laps_to_go || 1}`;
+    if (t.type === 'laps_to_go_range') cond.textContent += ` · ${t.laps_to_go_min || 1}–${t.laps_to_go_max || 1}`;
+    tr.appendChild(cond);
+    const p = presets.find(x => x.id === t.presetId), ptd = document.createElement('td'); ptd.textContent = t.randomPreset ? `Random from folder (${(t.presetIds || []).length || 'folder'} presets)` : (p ? p.name : (t.presetName || 'No preset selected')); tr.appendChild(ptd);
+    const d = document.createElement('td'); d.textContent = t.description || '—'; tr.appendChild(d);
+    const st = document.createElement('td'); st.textContent = fired.has(t.id) ? 'Fired' : (t.type === 'yellow' || t.type === 'restart' ? 'Flag trigger' : 'Scheduled'); tr.appendChild(st);
+    const actions = document.createElement('td'); actions.style.whiteSpace = 'nowrap';
+    const edit = document.createElement('button'); edit.className = 'btn sm ghost'; edit.textContent = 'Edit'; edit.onclick = () => {
+      editingTriggerId = t.id; $('tr-add').textContent = 'Update trigger'; $('tr-cancel').style.display = '';
+      $('tr-type').value = t.type; triggerFormType(); $('tr-a').value = t.lap_number ?? t.lap_min ?? t.percent ?? t.percent_min ?? t.laps_to_go ?? t.laps_to_go_min ?? 1;
+      $('tr-b').value = t.lap_max ?? t.percent_max ?? t.laps_to_go_max ?? 20; $('tr-preset').value = t.presetId || ''; $('tr-desc').value = t.description || ''; $('tr-random').checked = !!t.randomPreset; triggerFolder = t.folderPath || ''; editingTrigger = t; $('tr-folder-name').textContent = triggerFolder || ((t.presetIds || []).length ? `${t.presetIds.length} embedded presets` : 'No folder selected'); syncRandomTrigger();
+    }; actions.appendChild(edit);
+    const dup = document.createElement('button'); dup.className = 'btn sm ghost'; dup.textContent = 'Duplicate'; dup.onclick = () => saveTriggers([...(cfg.items || []), { ...t, id: `trigger-${Date.now()}` }]); actions.appendChild(dup);
+    const del = document.createElement('button'); del.className = 'btn sm ghost'; del.textContent = 'Delete'; del.onclick = () => saveTriggers(cfg.items.filter(x => x.id !== t.id)); actions.appendChild(del);
+    tr.appendChild(actions); body.appendChild(tr);
   }
 }
+const saveTriggers = (items, enabled) => A.setConfig({ triggers: { items, ...(enabled === undefined ? {} : { enabled }) } }).then(paint);
+function makeTriggerFromForm() {
+  const type = $('tr-type').value, a = parseFloat($('tr-a').value), b = parseFloat($('tr-b').value), randomPreset = $('tr-random').checked, t = { id: editingTriggerId || `trigger-${Date.now()}`, type, presetId: randomPreset ? '' : $('tr-preset').value, presetName: presets.find(p => p.id === $('tr-preset').value)?.name || '', description: $('tr-desc').value.trim(), randomPreset, folderPath: triggerFolder, presetIds: editingTrigger?.presetIds || [] };
+  if (type === 'fixed') t.lap_number = a;
+  if (type === 'range') { t.lap_min = a; t.lap_max = b; }
+  if (type === 'percent') t.percent = a;
+  if (type === 'percent_range') { t.percent_min = a; t.percent_max = b; }
+  if (type === 'laps_to_go') t.laps_to_go = a;
+  if (type === 'laps_to_go_range') { t.laps_to_go_min = a; t.laps_to_go_max = b; }
+  if (randomPreset ? (!t.folderPath && !t.presetIds.length) : !t.presetId) throw new Error(randomPreset ? 'Choose a folder of presets first.' : 'Choose the preset this trigger should apply.');
+  if (!['yellow', 'restart'].includes(type) && !Number.isFinite(a)) throw new Error('Enter a valid trigger value.');
+  if (['range', 'percent_range', 'laps_to_go_range'].includes(type) && !Number.isFinite(b)) throw new Error('Enter the end of the range.');
+  return t;
+}
+$('tr-type').onchange = triggerFormType; $('tr-random').onchange = syncRandomTrigger; $('tr-folder').onclick = async () => { const f = await A.chooseTriggerFolder(); if (f) { triggerFolder = f; $('tr-folder-name').textContent = f; } }; triggerFormType(); syncRandomTrigger();
+$('tr-enabled').onchange = () => A.setConfig({ triggers: { enabled: $('tr-enabled').checked } }).then(paint);
+$('tr-add').onclick = async () => { try { const t = makeTriggerFromForm(), items = [...(last.config.triggers.items || [])], i = items.findIndex(x => x.id === editingTriggerId); if (i >= 0) items[i] = t; else items.push(t); await saveTriggers(items); resetTriggerForm(); } catch (e) { alert(e.message); } };
+$('tr-cancel').onclick = resetTriggerForm;
+$('tr-save-deep').onclick = () => A.saveTriggers(true).then(r => { if (r?.file) $('tr-status').textContent = 'Saved deep-copy race file: ' + r.file; });
+$('tr-save-shallow').onclick = () => A.saveTriggers(false).then(r => { if (r?.file) $('tr-status').textContent = 'Saved shallow-copy race file: ' + r.file; });
+$('tr-load').onclick = () => A.loadTriggers().then(paint).then(loadPresets).catch(e => alert('Could not load race file: ' + (e.message || e)));
+$('open-lap-editor').onclick = () => A.openEditor();
+for (const b of document.querySelectorAll('[data-lp-load]')) b.onclick = () => A.editorLoadLine(b.dataset.lpLoad).then(r => { $('lp-note').textContent = r ? `${b.dataset.lpLoad}.lp loaded and written` : ''; }).catch(e => { $('lp-note').textContent = e.message || String(e); });
+for (const b of document.querySelectorAll('[data-lp-save]')) b.onclick = () => A.editorSaveLine(b.dataset.lpSave).then(r => { $('lp-note').textContent = r && r.ok ? 'Saved ' + r.file : ''; }).catch(e => { $('lp-note').textContent = e.message || String(e); });
 function paintPresets() {
-  const select = $('preset-select'), apply = $('preset-apply');
-  if (!select || !apply) return;
-  const current = presets.find((p) => p.id === presetSelection);
-  select.innerHTML = presets.length ? presets.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.builtin ? ' · built in' : ' · saved'}</option>`).join('') : '<option value="">No presets found</option>';
-  if (!current && presets.length) presetSelection = presetState?.preset?.id && presets.some((p) => p.id === presetState.preset.id) ? presetState.preset.id : presets[0].id;
-  select.value = presetSelection;
-  select.disabled = presetBusy || !presets.length;
-  apply.disabled = presetBusy || !presets.length;
-  const chosen = presets.find((p) => p.id === presetSelection);
-  $('preset-description').textContent = chosen ? chosen.description : '';
-  const active = presetState?.preset?.name;
-  const trainPreset = chosen && /^(Daytona|Talladega) - 2 Train$/i.test(chosen.name);
-  const info = trainPreset
-    ? 'This Train preset changes AI settings and modes only. It leaves race.lp, minrace.lp and maxrace.lp unchanged.'
-    : 'Presets with embedded lap-line data may also change the lines used in game.';
-  $('preset-status').textContent = (active ? 'Currently loaded: ' + active + '. ' : '') + (presetMessage || info);
-}
-async function loadPresets() {
-  try {
-    const results = await Promise.all([A.presets(), A.getState()]);
-    presets = Array.isArray(results[0]) ? results[0] : [];
-    presetState = results[1] || null;
-    presetSelection = presetState?.preset?.id || '';
-    paintPresets();
-  } catch (e) {
-    presetMessage = 'Could not load presets: ' + (e.message || e);
-    $('preset-status').textContent = presetMessage;
+  const body = $('presets').querySelector('tbody'); body.textContent = '';
+  const cur = last && last.preset ? last.preset.id : '', trackPick = last ? last.trackPreset : '';
+  for (const p of presets) {
+    const tr = document.createElement('tr'); if (p.id === cur) tr.className = 'cur';
+    const sets = [];
+    if (p.envGrip) sets.push('grip ' + ['base', 'maxrace', 'minrace'].filter(k => p.envGrip[k] !== undefined).map(k => k + ' ' + p.envGrip[k]).join(', '));
+    if (p.rubber) sets.push('rubber ' + Object.entries(p.rubber).map(([k, v]) => k + ' ' + v).join(', '));
+    if (p.iniSettings) sets.push(Object.keys(p.iniSettings).length + ' INI settings');
+    if (p.lapLines) sets.push('3 stored lap lines');
+    if (p.modules) sets.push('modes ' + Object.entries(p.modules).filter(([, v]) => v.enabled).map(([k]) => ({ sideDraft: 'side draft', tandem: 'tandem', longRun: 'long run', multigroove: 'MultiGroove', awareness: 'awareness', selfSpins: 'self spins' }[k] || k)).join(', '));
+    if (p.lapSliders) sets.push('lap lines ' + Object.entries(p.lapSliders).map(([k, v]) => `${k} ${v}%`).join(', '));
+    if (p.resetDefaults) sets.push('reset to track defaults');
+    if (p.cleanRubber) sets.push('clean track rubber');
+    const star = document.createElement('td'); star.textContent = p.id === trackPick ? '★' : ''; star.style.color = 'var(--gold)'; tr.appendChild(star);
+    const name = document.createElement('td'); const nm = document.createElement('div'); nm.className = 'pre-name'; nm.textContent = p.name + (p.builtin ? '' : ' (yours)'); name.appendChild(nm);
+    if (p.description) { const d = document.createElement('div'); d.className = 'pre-desc'; d.textContent = p.description.slice(0, 110); name.appendChild(d); } tr.appendChild(name);
+    for (const v of [sets.join('; ') || '—', (p.needsAiEnhanced || []).join(', ') || '—']) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+    const td = document.createElement('td'); td.style.whiteSpace = 'nowrap';
+    const use = document.createElement('button'); use.className = 'btn sm'; use.textContent = 'Use now'; use.onclick = () => A.applyPreset(p.id).then(refresh);
+    td.appendChild(use);
+    if (last && last.track) {
+      const pick = document.createElement('button'); pick.className = 'btn sm ghost'; pick.textContent = p.id === trackPick ? 'Not for this track' : 'For ' + last.track; pick.style.marginLeft = '4px';
+      pick.onclick = () => A.setTrackPreset(last.track, p.id === trackPick ? '' : p.id).then(refresh);
+      td.appendChild(pick);
+    }
+    tr.appendChild(td); body.appendChild(tr);
   }
 }
-function bind() {
-  for (const d of document.querySelectorAll('details[data-opts]')) d.ontoggle = () => { if (d.open) openOpts.add(d.dataset.opts); else openOpts.delete(d.dataset.opts); };
-  for (const b of document.querySelectorAll('input[data-mod]')) b.onchange = () => { const v = b.checked; save({ [b.dataset.mod]: { on: v } }); };
-  for (const i of document.querySelectorAll('input[data-g]')) i.onchange = () => {
-    const v = i.dataset.t === 'b' ? i.checked : Number(i.value);
-    save({ [i.dataset.g]: { [i.dataset.k]: v } });
-  };
-  for (const r of document.querySelectorAll('input[name=mg-bounds]')) r.onchange = () => { if (r.checked) save({ multiGroove: { bounds: r.value } }); };
-  if ($('mg-take')) $('mg-take').onclick = async () => {
-    if (busy) return; busy = true; paint();
-    try {
-      const own = await window.shl.aiOwnership.set({ grooves: 'aie' });
-      S = await C.set({ multiGroove: { on: true }, tandem: { on: false } });
-      msg = (own && own.message) ? 'MultiGroove on; ' + own.message : 'MultiGroove on';
-    } catch (e) { msg = 'Could not switch: ' + (e.message || e); }
-    finally { busy = false; paint(); }
-  };
-  if ($('rubber-on')) $('rubber-on').onchange = () => { const v = $('rubber-on').checked; save({ rubber: { on: v } }); };
-  if ($('rr-on')) $('rr-on').onchange = () => { const v = $('rr-on').checked; save({ rubberRandom: { on: v } }); };
-  if ($('rr-session')) $('rr-session').onchange = () => { const v = $('rr-session').checked; save({ rubberRandom: { eachSession: v } }); };
-  if ($('rr-roll')) $('rr-roll').onclick = async () => { if (busy) return; busy = true; try { S = await C.roll(); msg = 'Rolled'; } catch (e) { msg = 'Could not roll: ' + (e.message || e); } finally { busy = false; paint(); } };
-  if ($('clean')) $('clean').onclick = async () => { const r = await C.cleanTrack(); msg = r.message || ''; paintStatus(); };
+
+function paint(s) {
+  if (!s) return;
+  const first = !last; last = s; paintTriggers(s);
+  const on = !!s.enabled;
+  $('enabled').checked = on; $('dryRun').checked = s.dryRun; $('auto').checked = !!s.config.autoPreset;
+  $('master').className = 'card' + (on ? ' tone-green' : '');
+  $('dry-box').className = 'card ' + (s.dryRun ? 'tone-blue' : 'tone-orange');
+  $('master-title').textContent = !on ? 'AI Enhanced is OFF' : (!s.attached ? 'ON — waiting for NR2003' : (s.dryRun ? 'ON — read-only test (not changing the AI)' : (s.originalAieRunning ? 'ON — sharing control with original AI Enhanced' : 'ON — changing the AI cars')));
+  $('dry-title').textContent = s.dryRun ? 'Read-only test mode is ON — NR2003 is not modified' : 'LIVE — All In One NR2003 is changing NR2003';
+  $('dry-sub').textContent = s.dryRun ? 'It works everything out on a shadow copy; the numbers show what it would do. Turn it off to apply it.' : 'Driver-stat bytes, the AI race line and the lane limits are written to the game and put back when you switch this off or close All In One NR2003.';
+  setChip($('chip-game'), 'NR2003: ' + (s.attached ? 'attached' : 'not running'), s.attached ? (s.dryRun ? 'warn' : 'ok') : '');
+  setChip($('chip-track'), 'Track: ' + (s.track || '—'), 'plain');
+  const L = s.lines;
+  setChip($('chip-lines'), 'Lap lines: ' + ({ idle: '—', waiting: 'waiting for the session', scanning: 'looking in the game…', found: L.points + ' points' }[L.state] || L.state), L.state === 'found' ? 'ok' : '');
+  const B = s.boundsState || 'idle';
+  setChip($('chip-bounds'), 'Lane limits: ' + ({ idle: '—', scanning: 'looking…', found: 'found', missing: 'not found' }[B] || B), B === 'found' ? 'ok' : (B === 'missing' ? 'bad' : ''));
+  const er = $('err'); er.style.display = s.error ? '' : 'none'; er.textContent = s.error;
+  const nt = $('note'); nt.style.display = s.note ? '' : 'none'; nt.textContent = s.note;
+  const mw = $('module-warnings'), warnings = s.warnings || []; mw.style.display = warnings.length ? '' : 'none'; mw.textContent = warnings.join(' ');
+  const c = s.config;
+  if (!keep($('eg-base'))) $('eg-base').value = c.envGrip.base; if (!keep($('eg-max'))) $('eg-max').value = c.envGrip.maxrace; if (!keep($('eg-min'))) $('eg-min').value = c.envGrip.minrace;
+  $('rb-active').checked = !!c.rubber.active; if (!keep($('rb-rate'))) $('rb-rate').value = c.rubber.rate; if (!keep($('rb-grip'))) $('rb-grip').value = c.rubber.gripMult;
+  const r = c.random; $('rd-on').checked = !!r.enabled; $('rd-each').checked = !!r.rollEachSession;
+  for (const [id, v] of [['rd-rmin', r.rateMin], ['rd-rmax', r.rateMax], ['rd-gmin', r.gripMin], ['rd-gmax', r.gripMax]]) if (!keep($(id))) $(id).value = v;
+  for (const id of ['rb-rate', 'rb-grip']) $(id).disabled = !!r.enabled;
+  $('rd-row').style.opacity = r.enabled ? '' : '.5';
+  $('rd-now').textContent = r.enabled ? (s.rolled ? `In use now: rate ${s.rolled.rate}, grip multiplier ${s.rolled.gripMult} (rolled again when a new track loads${r.rollEachSession ? ' and each new session' : ''}).` : 'Rolls when the next track loads.') : '';
+  $('rb-stat').textContent = s.grid ? `Rubber grid ${s.grid.w} × ${s.grid.h}: ${s.rubber.cells} cells with rubber, thickest ${(s.rubber.max * 100).toFixed(1)}%.` : '';
+  $('cur-preset').textContent = s.preset ? `Loaded: ${s.preset.name} (${s.preset.why})${s.presetNote ? ' — ' + s.presetNote : ''}` : 'No preset loaded for this track.';
+  $('lap-on').checked = !!c.applyLapData; 
+  // overview
+  $('now-track').textContent = s.track || '—'; $('now-preset').textContent = s.preset ? s.preset.name : 'none loaded';
+  $('now-grip').textContent = `base ${c.envGrip.base} · maxrace ${c.envGrip.maxrace} · minrace ${c.envGrip.minrace}`;
+  $('now-rubber').textContent = c.rubber.active ? (r.enabled && s.rolled ? `on · random: rate ${s.rolled.rate}, grip ×${s.rolled.gripMult}` : `on · rate ${c.rubber.rate}, grip ×${c.rubber.gripMult}`) : 'off';
+  $('log').textContent = (s.log || []).join('\n');
+  paintMods(s); paintAware(s);
+  if (first || s.preset?.id !== (paint.lastPreset || '') || s.trackPreset !== paint.lastPick) { paint.lastPreset = s.preset?.id || ''; paint.lastPick = s.trackPreset; paintPresets(); }
 }
-$('preset-select').onchange = () => { presetSelection = $('preset-select').value; presetMessage = ''; paintPresets(); };
-$('preset-apply').onclick = async () => {
-  const chosen = presets.find((p) => p.id === presetSelection);
-  if (!chosen || presetBusy) return;
-  presetBusy = true; paintPresets();
-  try {
-    const ok = await A.applyPreset(chosen.id);
-    if (!ok) throw new Error('The selected preset could not be loaded.');
-    presetState = await A.getState();
-    presetMessage = /^(Daytona|Talladega) - 2 Train$/i.test(chosen.name)
-      ? 'Loaded ' + chosen.name + '. Its AI settings and modes are active; track LP files are unchanged.'
-      : 'Loaded ' + chosen.name + '. Its saved settings are active.';
-  } catch (e) {
-    presetMessage = 'Could not load preset: ' + (e.message || e);
-  } finally { presetBusy = false; paintPresets(); }
+const MODS = [
+  ['multigroove', 'MultiGroove', 'Every AI car runs its own lane: the game\'s race line is redrawn in front of each car between the two bound lines. With tandem drafting on too, both cars of a tandem run the same lane (the lane of the leader), and the Optimize INI of tandem drafting wins over Spread Cars.', null],
+  ['sideDraft', 'Side drafting', 'Cars beside and behind a car change its engine and grip: drafting partners on either side help, a car close behind holds it back.', {
+    lonWinBak: 'Look this far behind (m)', latWin: 'Side window (m)', latWinBak: 'Behind: side window (m)', rearLonWin: 'Behind: length (m)', engRight: 'Engine, car on one side', engLeft: 'Engine, car on the other side',
+    chsRight: 'Grip, car on one side', chsLeft: 'Grip, car on the other side', chsBehind: 'Grip, car right behind', playerEngScale: 'Engine scale for the last slot', slideAmount: 'Slide amount' }],
+  ['tandem', 'Tandem drafting', 'Two cars nose to tail get an engine boost, cars with a gap behind a pair are slowed, and the lead cars lift when they get well clear of the pack., and the leader waits for it. Works with MultiGroove (both cars run the same lane).', {
+    ablonThr: 'Partner ahead within (m)', bclonThr: 'Nobody ahead of the partner within (m)', latThr: 'Side tolerance (m)', boostMult: 'Boost multiplier', slowMult: 'Slow multiplier',
+    adBehindMin: 'Car behind from (m)', adBehindMax: 'Car behind to (m)', congestionLon: 'Congestion window (m)', congestionN: 'Cars that make congestion', optimizeIni: 'Optimize INI Settings' }],
+  ['selfSpins', 'Self spins', 'Now and then a lone AI car in a bend is thrown off the line and spins by itself. The chance is the odds per pick, scaled by the number of cars running.', { chance: 'Chance' }],
+  ['singlePack', 'Single pack', 'Keeps the field in one pack: once a second, among the front part of the field (the coverage fraction), the cars in front of the first gap wider than the threshold run at 60% engine until the pack is back with them. From AI Enhanced v0.2.2 (ported from the program; not yet compared with it running).', { gap: 'Pack gap threshold (m)', coverage: 'Field coverage fraction' }],
+  ['pitAdjust', 'Pit adjustments', 'Each time a car pulls away after a stop it gets a new random engine and chassis setting within these limits, kept until its next stop. AIMOD also manages pit strategy; this only changes the car\'s speed after a stop. (Ported from the program; not yet compared with it running.)', { engVariance: 'Engine variance (fraction)', chsVariance: 'Chassis variance (fraction)' }],
+  ['longRun', 'Long run spread', 'The longer a car runs since its last stop, the more its grip drifts (each car its own way), which spreads the field out.', { maxChsChange: 'Largest change (fraction)' }],
+];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+// ── Awareness tab ────────────────────────────────────────────────────────────────────────────────
+const AW = () => last.config.modules.awareness;
+const awSet = (opts, extra) => A.setConfig({ modules: { awareness: Object.assign({ opts }, extra || {}) } }).then(paint);
+const AW_FEATURES = [
+  { key: 'brakeForWrecks', title: 'Brake for Wrecks Ahead', desc: 'The AI usually waits until it is a few feet from a wreck before it brakes. With this on, a car that is far slower than the race line (under 70% of the line\'s speed and under 120 mph) is taken as a wreck, and the speed of the lines in front of it is cut, so the cars behind start braking early and do not pile up. It can be too keen for a slow car entering or leaving the pits.' },
+  { key: 'slowCarsMoveOver', title: 'Slow Cars Move', desc: 'Slow lapped cars move out of the way of the leaders when the leader is closing on them (by at least 0.5 m/s), toward the line chosen below; Drafting Teamwork lines up on the same line. A lapped car always moves over for a team mate on the lead lap, whatever the closing speed.',
+    select: { key: 'moveDirection', label: 'Move to the', options: [[0, 'minrace line (the right bound) - AI Enhanced: left'], [1, 'maxrace line (the left bound) - AI Enhanced: right']] } },
+  { key: 'leaderBlocks', title: 'Mirror Drivin\'', desc: 'The race leader blocks the cars that attack it, human and AI. Safe: slow, smooth swerves, and only when it is safe. Aggro: the leader may swerve hard (even causing wrecks), and the attackers go for the pass more boldly, except against a team mate.',
+    select: { key: 'leaderBlocksMode', label: 'Style', options: [[0, 'Safe'], [1, 'Aggro']] } },
+  { key: 'draftingTeamwork', title: 'Drafting Teamwork', teams: true, desc: 'Built for superspeedways. (1) AI cars that have fallen back from the leaders line up on the inside line and work together to catch up; ovals only, and the inside line has to be drivable flat out. (2) AI cars of the same team or make leading together line up to stay ahead, though every now and then the makes betray each other, and more rarely the team mates. (3) A car attacking the leader now and then lays back a little to slingshot past; rarely against the same make, very rarely against a team mate.' },
+  { key: 'sandbagging', title: 'Sandbagging', desc: 'Built for superspeedways, but nothing about it is specific to them. A few AI drivers hang back on purpose to stay out of the big one: they lag behind the lead pack, just close enough to stay in the draft. Better not to use it late in a race, when everyone is racing for the win.' },
+];
+const AW_OPTS = {
+  behindMin: 'Slow cars: car behind from (m)', behindMax: 'Slow cars: car behind to (m)', speedThreshold: 'Slow cars: faster by at least (m/s)', minLapsAhead: 'Slow cars: laps ahead at least', slowCarsAheadClearance: 'Slow cars: nobody ahead within (m)',
+  leaderBlocksMinGap: 'Mirror (safe): gap from (m)', leaderBlocksMaxGap: 'Mirror: gap to (m)', leaderBlocksSpeedThreshold: 'Mirror (safe): speed difference below (m/s)', leaderBlocksAheadClearance: 'Mirror: nobody ahead within (m)',
+  sandbaggingEngineMult: 'Sandbagging: engine multiplier',
 };
-async function save(p) {
-  if (busy) return;
-  busy = true; paint();
-  try { S = await C.set(p); msg = 'Saved'; }
-  catch (e) { msg = 'Could not save: ' + (e.message || e); }
-  finally { busy = false; paint(); }
+let awBuilt = false;
+function buildAware() {
+  const box = $('aw-features'); box.textContent = '';
+  for (const f of AW_FEATURES) {
+    const row = el('div', 'switch-row'); row.dataset.key = f.key; row.style.alignItems = 'flex-start';
+    const sw = el('label', 'switch'), cb = el('input'); cb.type = 'checkbox'; cb.id = 'aw-f-' + f.key; cb.onchange = () => awSet({ [f.key]: cb.checked });
+    sw.appendChild(cb); sw.appendChild(el('span', 'knob')); row.appendChild(sw);
+    const txt = el('div', 'txt'); const ttl = el('div', 'ttl', f.title); const st = el('span', 'chip plain'); st.id = 'aw-st-' + f.key; st.style.marginLeft = '8px'; ttl.appendChild(st);
+    txt.appendChild(ttl); txt.appendChild(el('div', 'desc', f.desc));
+    if (f.select || f.teams) {
+      const ctl = el('div', 'row tight'); ctl.style.marginTop = '8px';
+      if (f.select) {
+        const lab = el('label', 'field'); lab.appendChild(el('span', 'lab', f.select.label));
+        const sel = el('select'); sel.id = 'aw-s-' + f.select.key;
+        for (const [v, t] of f.select.options) { const o = el('option', '', t); o.value = v; sel.appendChild(o); }
+        sel.onchange = () => awSet({ [f.select.key]: Number(sel.value) });
+        lab.appendChild(sel); ctl.appendChild(lab);
+      }
+      if (f.teams) { const b = el('button', 'btn sm', 'Show the teams'); b.onclick = () => { $('aw-teams-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }; ctl.appendChild(b); }
+      txt.appendChild(ctl);
+    }
+    row.appendChild(txt); box.appendChild(row);
+  }
+  const g = $('aw-opts'); g.textContent = '';
+  for (const [k, text] of Object.entries(AW_OPTS)) {
+    const f = el('label', 'field'); f.style.justifyContent = 'space-between'; f.appendChild(el('span', 'lab', text));
+    const i = el('input'); i.type = 'number'; i.step = 'any'; i.id = 'aw-o-' + k; i.style.width = '84px'; i.onchange = () => awSet({ [k]: parseFloat(i.value) });
+    f.appendChild(i); g.appendChild(f);
+  }
+  awBuilt = true;
 }
-$('enabled').onchange = () => { const v = $('enabled').checked; save({ enabled: v }); };
-$('start-game').onchange = () => { const v = $('start-game').checked; save({ startWithGame: v }); };
-$('hide').onchange = () => { const v = $('hide').checked; save({ hideWindow: v }); };
-$('on-start').onchange = async () => { const v = $('on-start').checked; await A.launchSet(v); S = await C.state(); paint(); };
-$('launch').onclick = async () => { const r = await C.launch(); msg = r && r.error ? r.error : 'Starting AI Enhanced…'; paintStatus(); };
-$('own-link').onclick = (e) => { e.preventDefault(); if (window.shl.openAiOwnershipWindow) window.shl.openAiOwnershipWindow(); };
-async function load() { try { S = await C.state(); paint(); } catch (e) { $('state').textContent = 'Could not load: ' + (e.message || e); } }
-load();
-loadPresets();
-setInterval(async () => {
-  if (busy || !S) return;
-  try {
-    const before = JSON.stringify(S.settings), n = await C.state();
-    S = n;
-    if (JSON.stringify(n.settings) !== before && !document.activeElement?.matches('input[type=number]')) paint(); else paintStatus();
-  } catch (e) { /* the next poll */ }
-}, 2000);
-</script><script src="ui.js"></script></body></html>
+$('aw-on').onchange = (e) => A.setConfig({ modules: { awareness: { enabled: e.target.checked } } }).then(paint);
+$('aw-reset').onclick = () => awSet({}, { reset: true });
+const MODE_TXT = { 0: 'no betrayal window', 1: 'window 1 (nobody lines up)', 2: 'window 2 (only team mates line up)' };
+function paintAware(s) {
+  if (!awBuilt) buildAware();
+  const m = AW(), o = Object.assign({}, (s.moduleDefaults || {}).awareness, m.opts), aw = s.awareness || {}, st = aw.status || {};
+  const on = !!m.enabled, running = !!aw.running;
+  $('aw-on').checked = on;
+  $('aw-master').className = 'card' + (on ? ' tone-green' : '');
+  setChip($('aw-chip'), !on ? 'off' : (running ? 'running' : 'waiting for a race'), 'plain ' + (!on ? '' : (running ? 'ok' : 'warn')));
+  const dotAware = $('dot-aware'); if (dotAware) dotAware.className = 'dot' + (on ? (running ? ' on' : ' warn') : '');
+  for (const f of AW_FEATURES) {
+    const cb = $('aw-f-' + f.key); if (!keep(cb)) cb.checked = !!o[f.key];
+    const stEl = $('aw-st-' + f.key); let txt = '', cls = 'plain';
+    if (on && o[f.key]) {
+      if (f.key === 'brakeForWrecks') { txt = st.wrecks ? `braking for ${st.wrecks} slow car${st.wrecks > 1 ? 's' : ''}` : 'no wreck'; cls = st.wrecks ? 'warn' : 'plain'; }
+      else if (f.key === 'draftingTeamwork') { txt = st.layback ? 'a car is laying back' : (st.blends ? 'lining up' : MODE_TXT[st.mode] || ''); cls = st.layback || st.blends ? 'ok' : 'plain'; }
+    }
+    stEl.textContent = txt; stEl.className = 'chip ' + cls; stEl.style.display = txt ? '' : 'none';
+    if (f.select) { const sel = $('aw-s-' + f.select.key); if (!keep(sel)) sel.value = String(Number(o[f.select.key]) || 0); sel.disabled = !o[f.key]; }
+  }
+  for (const k of Object.keys(AW_OPTS)) { const i = $('aw-o-' + k); if (!keep(i)) i.value = o[k]; }
+  $('aw-live').textContent = !on ? '' : (running
+    ? [st.wrecks ? `${st.wrecks} slow car(s) being braked for` : '', o.draftingTeamwork ? (MODE_TXT[st.mode] + (st.mode ? `, ${Math.ceil((st.modeTicks || 0) * 0.025)} s left` : '')) : ''].filter(Boolean).join(' · ') || 'nothing to react to right now'
+    : 'waiting for a race to load');
+  // the teams table
+  const rows = aw.teams || [], body = $('aw-teams').querySelector('tbody');
+  const key = JSON.stringify(rows);
+  if (paintAware.key !== key) {
+    paintAware.key = key; body.textContent = '';
+    for (const r of rows) { const tr = el('tr'); const a = el('td', 'n', String(r.slot + 1)); tr.appendChild(a); for (const v of [r.number, r.driver, r.make, r.team]) tr.appendChild(el('td', '', v)); body.appendChild(tr); }
+  }
+  const teams = new Set(rows.map((r) => (r.team || '').toLowerCase()).filter(Boolean)), makes = new Set(rows.map((r) => (r.make || '').toLowerCase()).filter(Boolean));
+  setChip($('aw-teams-chip'), rows.length ? `${rows.length} cars · ${teams.size} teams · ${makes.size} makes` : 'no car info yet', 'plain');
+  $('aw-teams-note').textContent = rows.length ? (aw.missing ? `No .car file was found for ${aw.missing} slot(s) of the series ${aw.series || ''}.` : '') : 'Read from the game when a race has loaded (the series\' .car files must be in the All In One NR2003/NR2003 series folder).';
+}
+
+function paintMods(s) {
+  const box = $('mods');
+  if (box.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName) && document.activeElement.type !== 'checkbox') return;
+  box.textContent = '';
+  for (const [key, label, desc, opts] of MODS) {
+    const m = s.config.modules[key], d = (s.moduleDefaults || {})[key] || {};
+    const card = el('div', 'card mod' + (m.enabled ? '' : ' off'));
+    const body = el('div', 'body');
+    const row = el('div', 'switch-row'); row.style.padding = '2px 0';
+    const sw = el('label', 'switch'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!m.enabled; cb.onchange = () => A.setConfig({ modules: { [key]: { enabled: cb.checked } } }).then(paint);
+    sw.appendChild(cb); sw.appendChild(el('span', 'knob')); row.appendChild(sw);
+    const txt = el('div', 'txt'); const ttl = el('div', 'ttl', label);
+    const act = (s.modulesActive || []).find((x) => x.startsWith(key === 'multigroove' ? 'multigroove' : { sideDraft: 'side draft', tandem: 'tandem', awareness: 'awareness', selfSpins: 'self spins', longRun: 'long run', singlePack: 'single pack', pitAdjust: 'pit adjustments' }[key]));
+    const owner = (s.owners || {})[key];
+    if (m.enabled && owner && owner !== 'aie') { const ch = el('span', 'chip plain', 'AI Ownership: ' + ({ racelab: 'RaceLab', aimod: 'AIMOD', native: 'NR2003', dynamictrack: 'Dynamic Track' }[owner] || owner) + ' has it'); ch.style.marginLeft = '8px'; ttl.appendChild(ch); }
+    else if (m.enabled) { const ch = el('span', 'chip ' + (act ? 'ok' : 'warn'), act ? 'running' : 'waiting'); ch.style.marginLeft = '8px'; ttl.appendChild(ch); }
+    txt.appendChild(ttl); txt.appendChild(el('div', 'desc desc2', desc)); row.appendChild(txt); body.appendChild(row);
+    if (m.enabled && key === 'multigroove') {
+      const g = el('div', 'mg-row');
+      for (const [k, text] of [['left', 'Left bound line'], ['right', 'Right bound line']]) {
+        const f = el('label', 'field'); f.appendChild(el('span', 'lab', text));
+        const sel = el('select');
+        for (const v of ['race', 'minrace', 'maxrace']) { const o = el('option', '', v); o.value = v; if (m[k] === v) o.selected = true; sel.appendChild(o); }
+        sel.onchange = () => A.setConfig({ modules: { multigroove: { [k]: sel.value } } }).then(paint); f.appendChild(sel); g.appendChild(f);
+      }
+      const sp = el('label', 'field'); sp.appendChild(el('span', 'lab', 'Share of the width used, centred (%)'));
+      const si = el('input'); si.type = 'number'; si.min = 0; si.max = 100; si.value = Math.round((m.spread === undefined ? 1 : m.spread) * 100);
+      si.min = 10; si.onchange = () => { const v = parseFloat(si.value); if (!(v >= 10)) { paint(last); return; } A.setConfig({ modules: { multigroove: { spread: Math.min(100, v) / 100 } } }).then(paint); }; sp.appendChild(si); g.appendChild(sp);
+      body.appendChild(g);
+      const g2 = el('div', 'mg-row');
+      for (const [k, text] of [['spaceCars', 'Space cars (drafting distance 4, side padding 3)'], ['pauseForPlayer', 'Pause while you are in the lane (an All In One NR2003 option; AI Enhanced pauses only for the pace car)']]) {
+        const l = el('label', 'check'); const c2 = el('input'); c2.type = 'checkbox'; c2.checked = !!m[k];
+        c2.onchange = () => A.setConfig({ modules: { multigroove: { [k]: c2.checked } } }).then(paint); l.appendChild(c2); l.appendChild(document.createTextNode(text)); g2.appendChild(l);
+      }
+      body.appendChild(g2);
+      const stText = act ? 'Running.' : 'Not running yet (needs the lap lines and the lane limits, and NR2003 attached).';
+      body.appendChild(el('div', 'help', stText + ' AI Enhanced\'s own setting on a left-turning oval is race on the left and minrace on the right, using all of the range (100%). Lower the percentage to keep cars away from the edges.'));
+    } else if (m.enabled) {
+      const g = el('div', 'opts');
+      for (const [k, text] of Object.entries(opts)) {
+        const f = el('label', 'field'); f.appendChild(el('span', 'lab', text));
+        const i = el('input');
+        if (typeof d[k] === 'boolean') { i.type = 'checkbox'; i.checked = m.opts[k] !== undefined ? !!m.opts[k] : d[k]; i.onchange = () => A.setConfig({ modules: { [key]: { opts: { [k]: i.checked } } } }).then(paint); }
+        else { i.type = 'number'; i.step = 'any'; i.value = m.opts[k] !== undefined ? m.opts[k] : d[k]; i.onchange = () => A.setConfig({ modules: { [key]: { opts: { [k]: parseFloat(i.value) } } } }).then(paint); }
+        f.appendChild(i); g.appendChild(f);
+      }
+      body.appendChild(g);
+      const r = el('button', 'btn sm ghost', 'Reset to defaults'); r.style.marginTop = '10px'; r.onclick = () => A.setConfig({ modules: { [key]: { reset: true } } }).then(paint); body.appendChild(r);
+    }
+    card.appendChild(body); box.appendChild(card);
+  }
+}
+const fmt = (v) => (v === null || v === undefined ? '—' : Number(Number(v).toPrecision(7)).toString());
+let iniRows = [];
+function paintIni() {
+  const q = $('ini-q').value.trim().toLowerCase(), only = $('ini-only').checked, confirmed = $('ini-confirmed').checked;
+  const body = $('ini').querySelector('tbody');
+  if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;           // do not pull the field away while typing
+  body.textContent = '';
+  let n = 0, set = 0;
+  for (const r of iniRows) {
+    if (r.override !== undefined) set++;
+    if ((q && !r.name.includes(q)) || (only && r.override === undefined) || (confirmed && !r.confirmed)) continue;
+    n++;
+    const tr = document.createElement('tr');
+    const a = document.createElement('td'); a.textContent = r.name + (r.confirmed ? ' *' : ''); a.title = r.confirmed ? 'Confirmed working in the original AI Enhanced parameter table.' : ''; a.className = 'mono'; tr.appendChild(a);
+    const b = document.createElement('td'); b.textContent = fmt(r.value) + (r.base !== undefined ? '  (was ' + fmt(r.base) + ')' : ''); tr.appendChild(b);
+    const c = document.createElement('td'); const i = document.createElement('input'); i.type = 'number'; i.step = 'any'; i.style.width = '120px'; i.value = r.override === undefined ? '' : r.override; i.placeholder = 'unchanged';
+    i.onchange = () => A.setConfig({ ini: { [r.name]: i.value === '' ? null : parseFloat(i.value) } }).then(loadIni); c.appendChild(i); tr.appendChild(c);
+    const d = document.createElement('td');
+    if (r.override !== undefined) { const x = document.createElement('button'); x.className = 'btn sm ghost'; x.textContent = 'Reset'; x.onclick = () => A.setConfig({ ini: { [r.name]: null } }).then(loadIni); d.appendChild(x); }
+    tr.appendChild(d); body.appendChild(tr);
+  }
+  $('ini-n').textContent = n + ' shown, ' + set + ' set by you';
+}
+const loadIni = () => A.iniList().then((r) => { iniRows = r; paintIni(); });
+$('ini-q').oninput = paintIni; $('ini-only').onchange = paintIni; $('ini-confirmed').onchange = paintIni;
+const refresh = () => A.getState().then(paint);
+loadPresets().then(refresh); loadIni(); setInterval(refresh, 1000); setInterval(loadIni, 3000);
+
+$('lap-on').onchange = () => A.setConfig({ applyLapData: $('lap-on').checked }).then(paint);
+</script>
+</body>
+</html>

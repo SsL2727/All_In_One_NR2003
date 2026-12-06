@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Mod Download Sites — All In One NR2003</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    .page { max-width: 900px; padding-bottom: 32px; }
+    .cat h2 { margin: 0; font-size: 15px; }
+    .cat .sub { margin: 2px 0 8px; }
+    .sites { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+    .site { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line, #2a2f3a); background: var(--panel2, rgba(255,255,255,0.03)); color: inherit; cursor: pointer; font: inherit; }
+    .site:hover, .site:focus-visible { border-color: var(--accent, #4aa3ff); }
+    .site b { font-size: 13px; }
+    .site .host { font-size: 11px; color: var(--dim); word-break: break-all; }
+    .site .d { font-size: 12px; }
+    #q { width: 100%; max-width: 360px; }
+    .hide { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>🌐 Mod Download Sites</h1><span class="grow"></span>
+    <span class="chip plain" id="chip">Loading…</span>
+  </header>
+  <main class="page">
+    <section class="card"><div class="body stack">
+      <div class="muted">Places to download cars, tracks, paint schemes and tools for NR2003. Click a site to open it in your web browser. These are other people's sites: All In One NR2003 does not check or install what you download from them.</div>
+      <input type="search" id="q" placeholder="Filter sites (e.g. tracks, carsets, IndyCar)" aria-label="Filter sites">
+    </div></section>
+    <div id="cats" class="stack"></div>
+    <section class="card"><div class="body small muted" id="foot">Descriptions show what each site offered when it was checked on 1 December 2026.</div></section>
+  </main>
+<script>
+(async () => {
+  const api = window.shl && window.shl.modSites;
+  const chip = document.getElementById('chip'), cats = document.getElementById('cats'), q = document.getElementById('q');
+  if (!api) { chip.textContent = 'Not available'; return; }
+  let data;
+  try { data = await api.list(); } catch (e) { chip.textContent = 'Could not load'; return; }
+  chip.textContent = data.sites.length + ' sites';
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  for (const c of data.categories) {
+    const list = data.sites.filter((s) => s.cat === c.id);
+    if (!list.length) continue;
+    const sec = el('section', 'card cat'); sec.dataset.cat = c.id;
+    const body = el('div', 'body');
+    body.append(el('h2', '', c.title), el('div', 'sub small muted', c.desc));
+    const grid = el('div', 'sites');
+    for (const s of list) {
+      const b = el('button', 'site'); b.type = 'button'; b.title = 'Open ' + s.host + ' in your browser';
+      b.dataset.search = (s.name + ' ' + s.host + ' ' + s.desc + ' ' + c.title).toLowerCase();
+      b.append(el('b', '', s.name), el('span', 'host', s.host));
+      if (s.desc) b.append(el('span', 'd', s.desc));
+      b.addEventListener('click', async () => {
+        const r = await api.open(s.id).catch((e) => ({ ok: false, message: e.message }));
+        if (!r || !r.ok) chip.textContent = 'Could not open: ' + ((r && r.message) || 'unknown error');
+      });
+      grid.appendChild(b);
+    }
+    body.appendChild(grid); sec.appendChild(body); cats.appendChild(sec);
+  }
+  q.addEventListener('input', () => {
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const sec of cats.querySelectorAll('.cat')) {
+      let any = false;
+      for (const b of sec.querySelectorAll('.site')) { const ok = words.every((w) => b.dataset.search.includes(w)); b.classList.toggle('hide', !ok); if (ok) { any = true; shown++; } }
+      sec.classList.toggle('hide', !any);
+    }
+    chip.textContent = words.length ? shown + ' of ' + data.sites.length + ' sites' : data.sites.length + ' sites';
+  });
+})();
+</script>
+<script src="ui.js"></script></body>
+</html>

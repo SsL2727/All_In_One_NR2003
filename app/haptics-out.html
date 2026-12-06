@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Haptics output</title>
+<!-- Hidden window of the Haptic feedback feature (app/haptics): PlayStation controller rumble over WebHID and the bass shaker
+     over WebAudio. It gets effect frames from the main process about 60 times a second and sets every output to zero when frames stop. -->
+<script src="haptics/psreports.js"></script>
+</head>
+<body>
+<script>
+'use strict';
+const H = window.hapticsOut, PS = window.PSReports;
+const EFFECTS = ['engine', 'gear', 'accel', 'decel', 'lateral', 'bumps', 'jump', 'road', 'speed', 'crash'];
+const MOTOR = { engine: 'low', gear: 'high', accel: 'high', decel: 'low', lateral: 'high', bumps: 'low', jump: 'low', road: 'high', speed: 'high', crash: 'low' };
+let cfg = { effects: {}, playstation: { on: false, gain: 100, mode: 'improved' }, shaker: { on: false, deviceId: '', gain: 50 } };
+let levels = null, engineHz = 34, lastFrame = 0, testUntil = 0;
+const log = (m) => H.reply({ type: 'log', message: String(m) });
+const clamp01 = (x) => (x > 1 ? 1 : x > 0 ? x : 0);
+
+function mix(lv, gain) {
+  let low = 0, high = 0;
+  for (const k of EFFECTS) {
+    const e = cfg.effects[k]; if (!e || !e.on) continue;
+    const v = (lv[k] || 0) * (e.motors / 100);
+    if (MOTOR[k] === 'low') low += v; else high += v;
+  }
+  const m = gain / 100;
+  return { low: clamp01(low * m), high: clamp01(high * m) };
+}
+
+// ── PlayStation controllers (WebHID; Sony devices only, allowed by the main process) ──
+const pads = new Map();   // device -> { kind, low, high, sent, seq, busy }
+async function refreshPads() {
+  if (!navigator.hid) return;
+  let list = [];
+  try { list = await navigator.hid.getDevices(); } catch (e) { log('WebHID: ' + e.message); }
+  for (const dev of list) {
+    const kind = PS.kindOf(dev);
+    if (!kind || pads.has(dev)) continue;
+    try { if (!dev.opened) await dev.open(); pads.set(dev, { kind, low: -1, high: -1, sent: 0, seq: 0, busy: false }); }
+    catch (e) { log('could not open ' + dev.productName + ': ' + e.message); }
+  }
+  for (const dev of [...pads.keys()]) if (!list.includes(dev)) pads.delete(dev);
+  info();
+}
+function padList() { return [...pads.entries()].map(([d, p]) => `${d.productName || 'PlayStation controller'} (${p.kind.model === 'ds4' ? 'DualShock 4' : 'DualSense'}, ${p.kind.bt ? 'Bluetooth' : 'USB'})`); }
+async function rumblePads(low, high, force) {
+  const now = performance.now();
+  for (const [dev, p] of pads) {
+    const changed = Math.abs(low - p.low) > 2 / 255 || Math.abs(high - p.high) > 2 / 255;
+    if (p.busy || (!force && !changed && now - p.sent < 250)) continue;
+    const r = PS.report(p.kind, low, high, { mode: cfg.playstation.mode, seq: p.seq = (p.seq + 1) & 15 });
+    p.busy = true;
+    try { await dev.sendReport(r.id, r.data); p.low = low; p.high = high; p.sent = now; }
+    catch (e) { p.low = -1; }
+    finally { p.busy = false; }
+  }
+}
+
+// ── bass shaker (WebAudio to one chosen sound device) ──
+let ac = null, master = null, voices = {}, sink = '';
+function noiseBuffer(ctx) {
+  const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+async function ensureAudio() {
+  const want = cfg.shaker.on && cfg.shaker.deviceId;
+  if (!want) { if (ac) { try { await ac.close(); } catch (e) {} ac = null; voices = {}; sink = ''; } return false; }
+  if (!ac) {
+    ac = new AudioContext({ latencyHint: 'interactive' });
+    master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
+    for (const k of EFFECTS) {
+      const g = ac.createGain(); g.gain.value = 0; g.connect(master);
+      let src;
+      if (k === 'road') {
+        src = ac.createBufferSource(); src.buffer = noiseBuffer(ac); src.loop = true;
+        const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 50; bp.Q.value = 1.2;
+        src.connect(bp); bp.connect(g); voices[k] = { g, src, f: bp.frequency };
+      } else {
+        src = ac.createOscillator(); src.type = 'sine'; src.frequency.value = 44; src.connect(g); voices[k] = { g, src, f: src.frequency };
+      }
+      src.start();
+    }
+  }
+  if (sink !== cfg.shaker.deviceId) {
+    try { await ac.setSinkId(cfg.shaker.deviceId); sink = cfg.shaker.deviceId; }
+    catch (e) { log('bass shaker: could not use the chosen sound device: ' + e.message); try { await ac.close(); } catch (e2) {} ac = null; voices = {}; sink = ''; info('The chosen sound device was not found.'); return false; }
+  }
+  if (ac.state !== 'running') { try { await ac.resume(); } catch (e) {} }
+  return true;
+}
+function shake(lv, hz) {
+  if (!ac) return;
+  const t = ac.currentTime;
+  master.gain.setTargetAtTime(lv ? cfg.shaker.gain / 100 * 0.6 : 0, t, 0.01);
+  for (const k of EFFECTS) {
+    const v = voices[k], e = cfg.effects[k]; if (!v) continue;
+    const level = lv && e && e.on ? clamp01((lv[k] || 0) * e.shaker / 100) : 0;
+    v.g.gain.setTargetAtTime(level * 0.5, t, 0.012);
+    const f = k === 'engine' ? (hz || (e && e.hz) || 34) : ((e && e.hz) || 44);
+    v.f.setTargetAtTime(f, t, 0.03);
+  }
+}
+
+// ── frames, zero, watchdog ──
+function apply(lv, hz) {
+  if (cfg.playstation.on && lv) { const m = mix(lv, cfg.playstation.gain); rumblePads(m.low, m.high, false); }
+  else rumblePads(0, 0, false);
+  if (cfg.shaker.on) shake(lv, hz); else shake(null);
+}
+function zero() { levels = null; rumblePads(0, 0, true); shake(null); }
+setInterval(() => { if (levels && performance.now() - lastFrame > 250 && performance.now() > testUntil) zero(); }, 100);
+
+function info(error) { H.reply({ type: 'info', ps: padList(), shaker: ac ? (ac.state + (sink ? '' : ', no device')) : 'off', error: error || '' }); }
+
+async function devices() {
+  let audio = [];
+  try { audio = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications').map((d) => ({ id: d.deviceId, label: d.label || 'Sound device' })); }
+  catch (e) { log('sound devices: ' + e.message); }
+  await refreshPads();
+  return { audio, ps: padList() };
+}
+
+async function test(which, c) {
+  if (c) Object.assign(cfg, c);
+  const t0 = performance.now(); testUntil = t0 + 1700;
+  if (which === 'playstation') {
+    await refreshPads();
+    if (!pads.size) return { ok: false, message: 'No PlayStation controller found. Plug it in with a USB cable or pair it over Bluetooth, then try again.' };
+    const g = cfg.playstation.gain / 100;
+    const id = setInterval(() => {
+      const t = (performance.now() - t0) / 1000;
+      if (t > 1.6) { clearInterval(id); rumblePads(0, 0, true); return; }
+      rumblePads(t < 0.8 ? 0.8 * g : 0, t >= 0.8 ? 0.8 * g : 0, true);
+    }, 40);
+    return { ok: true, message: 'Big motor, then small motor, on ' + padList().join(', ') + '.' };
+  }
+  if (which === 'shaker') {
+    if (!cfg.shaker.deviceId) return { ok: false, message: 'Pick the sound device your bass shaker is on first.' };
+    const was = cfg.shaker.on; cfg.shaker.on = true;
+    if (!await ensureAudio()) { cfg.shaker.on = was; return { ok: false, message: 'The chosen sound device could not be opened.' }; }
+    const t = ac.currentTime;
+    master.gain.setTargetAtTime(cfg.shaker.gain / 100 * 0.6, t, 0.01);
+    voices.gear.f.setValueAtTime(40, t); voices.gear.g.gain.setTargetAtTime(0.5, t, 0.01); voices.gear.g.gain.setTargetAtTime(0, t + 0.6, 0.02);
+    voices.engine.f.setValueAtTime(30, t + 0.8); voices.engine.f.linearRampToValueAtTime(60, t + 1.5);
+    voices.engine.g.gain.setTargetAtTime(0.5, t + 0.8, 0.01); voices.engine.g.gain.setTargetAtTime(0, t + 1.5, 0.02);
+    setTimeout(() => { cfg.shaker.on = was; if (!levels) shake(null); ensureAudio(); }, 1700);
+    return { ok: true, message: 'A 40 Hz pulse, then a 30 to 60 Hz sweep, on the chosen sound device.' };
+  }
+  return { ok: false, message: 'Unknown output.' };
+}
+
+H.on(async (kind, data) => {
+  if (kind === 'frame') {
+    if (!data || !data.active) { zero(); return; }
+    levels = data.levels; engineHz = data.engineHz; lastFrame = performance.now();
+    if (performance.now() > testUntil) apply(levels, engineHz);
+  } else if (kind === 'zero') zero();
+  else if (kind === 'config') {
+    cfg = Object.assign(cfg, data || {});
+    await ensureAudio();
+    if (cfg.playstation.on) await refreshPads(); else rumblePads(0, 0, true);
+    info();
+  } else if (kind === 'ask' && data) {
+    let out = null;
+    try { out = data.kind === 'devices' ? await devices() : data.kind === 'test' ? await test(data.data.which, data.data.cfg) : null; }
+    catch (e) { out = { ok: false, message: e.message }; }
+    H.reply({ type: 'reply', id: data.id, data: out });
+  }
+});
+if (navigator.hid) {
+  navigator.hid.addEventListener('connect', () => refreshPads());
+  navigator.hid.addEventListener('disconnect', () => refreshPads());
+}
+window.addEventListener('beforeunload', () => { try { rumblePads(0, 0, true); } catch (e) {} });
+H.reply({ type: 'ready' });
+</script>
+</body>
+</html>

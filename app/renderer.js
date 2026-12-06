@@ -20,10 +20,10 @@ if (themeBtn) {
 }
 {
   const panes = {
-    setup: { title:'Before the race', help:'Set event stages, points, and AI ownership before launching.', intro:'Set up your stages, season points and AI ownership before the race.', cards:['stage-card','season-card','ai-ownership-card','track-settings-card'] },
-    driving: { title:'AI & race control', help:'Choose how the AI races, manages fuel, follows lanes and uses add-ons.', intro:'These controls affect driver behavior and strategy, regardless of which add-on provides them.', cards:['ai-card','superspeedway-card','ssl-card','aie-card','racelab-card','rubber-card','drawcall-card'] },
-    'race-day': { title:'During the race', help:'Control live race coverage, information panels and race presentation.', intro:'Open the live director, broadcast tools and race information displays.', cards:['rv-card','tv-director-card'] },
-    appearance: { title:'Graphics & appearance', help:'Change overlay layout, series graphics and visual effects.', intro:'Personalize what the broadcast looks like and how the game renders it.', cards:['layout-card','series-editor-card'] },
+    setup: { title:'Before the race', help:'Set event stages, points, and AI ownership before launching.', intro:'Set up your stages, season points and AI ownership before the race.', cards:['stage-card','season-card','ai-ownership-card','track-settings-card','dynamic-track-card','racelab-card','racelab-career-card','modsites-card'] },
+    driving: { title:'AI & race control', help:'Choose how the AI races, manages fuel, follows lanes and uses add-ons.', intro:'These controls affect driver behavior and strategy, regardless of which add-on provides them.', cards:['ai-card','aie-card','superspeedway-card','ssl-card','racelab-lines-card','racelab-traffic-card','racelab-rivals-card','racelab-tires-card'] },
+    'race-day': { title:'During the race', help:'Control live race coverage, information panels and race presentation.', intro:'Open the live director, broadcast tools and race information displays.', cards:['rv-card','tv-director-card','pitassist-card','haptics-card'] },
+    appearance: { title:'Graphics & appearance', help:'Change overlay layout, series graphics and visual effects.', intro:'Personalize what the broadcast looks like and how the game renders it.', cards:['layout-card','series-editor-card','racelab-damage-card','rubber-card','drawcall-card'] },
   };
   const source = document.querySelector('.feature-grid');
   const cards = [...document.querySelectorAll('.feature-grid .feature-card')];
@@ -41,16 +41,23 @@ if (themeBtn) {
   source.classList.add('task-organized');
   const settingPages = {
     stages: ['Stage plan & cautions','stagerace.html'], season: ['Season points & standings','season.html'],
-    aimod: ['AI pit strategy, fuel & crew chief','aimod.html'], ownership: ['AI behavior ownership','ai-ownership.html'], trackSettings: ['Settings for each track','track-settings.html'],
-    superspeedway: ['Drafting lanes & superspeedway behavior','superspeedway.html'], aiEnhanced: ['AI Enhanced settings & presets','aie.html'],
-    aiTweaks: ['AI behavior adjustments','ai.html'], raceLab: ['Traffic, protected lines & relationships','racelab.html'],
+    aimod: ['AI pit strategy, fuel & crew chief','aimod.html'], ownership: ['AI behavior ownership','ai-ownership.html'], trackSettings: ['Settings for each track','track-settings.html'], dynamicTrack: ['Dynamic pavement, tires & AI grooves','dynamic-track.html'],
+    superspeedway: ['Drafting lanes & superspeedway behavior','superspeedway.html'], aiEnhanced: ['AI Enhanced: on/off, engine & log','aie.html?only=overview,adv'],
+    aieModes: ['AI Enhanced: special modes & awareness','aie.html?only=modes,aware'], aieEnv: ['AI Enhanced: grip & rubber','aie.html?only=env'],
+    aieLap: ['AI Enhanced: lap files & editor (with walls)','aie.html?only=lap'], aiePresets: ['AI Enhanced: presets, INI files & race triggers','aie.html?only=presets,ini,race'],
+    aiTweaks: ['AI behavior adjustments','ai.html'], raceLab: ['RaceLab: game, launch & feature switches','racelab.html?only=main,modules,log'],
+    raceLabTires: ['RaceLab: tire failures','racelab.html?only=tires'], raceLabDamage: ['RaceLab: crash damage & soft body','racelab.html?only=damage'],
+    raceLabTraffic: ['RaceLab: on-track safety & traffic','racelab.html?only=traffic'], raceLabLines: ['RaceLab: passing & protected rows','racelab.html?only=lines'],
+    raceLabRivals: ['RaceLab: allies & rivals','racelab.html?only=rivals'], raceLabCareer: ['RaceLab: careers','racelab.html?only=career'],
     raceVision: ['RaceVision broadcast controls','director.html'], tvDirector: ['Driver info & race stats','driver-info.html'],
     layout: ['Overlay layout & placement','layout.html'], series: ['Series graphics & assets','series-editor.html'],
     rubber: ['Dynamic tire rubber effect','rubber.html'], drawCalls: ['Game graphics performance','drawcall.html'],
+    pitAssist: ['Pit & Keys: pit page keys, launch options & time log (NRAssistant)','pitassist.html'], haptics: ['Haptic feedback: controller rumble & bass shaker (SimHub ShakeIt style)','haptics.html'], modSites: ['Mod download sites','modsites.html'],
   };
   const placement = {
-    setup:['stages','season','aimod','ownership','trackSettings','aiEnhanced'], driving:['superspeedway','aiTweaks','raceLab'],
-    'race-day':['raceVision','tvDirector'], appearance:['layout','series','rubber','drawCalls'],
+    setup:['stages','season','ownership','trackSettings','dynamicTrack','raceLab','raceLabCareer','modSites'],
+    driving:['aimod','aiTweaks','aiEnhanced','aieModes','aieEnv','aieLap','aiePresets','superspeedway','raceLabLines','raceLabTraffic','raceLabRivals','raceLabTires'],
+    'race-day':['raceVision','tvDirector','pitAssist','haptics'], appearance:['layout','series','raceLabDamage','rubber','drawCalls'],
   };
   for(const [paneKey,keys] of Object.entries(placement)) for(const key of keys){
     const [label,file]=settingPages[key], details=document.createElement('details'); details.className='modern-setting'; details.dataset.setting=key;
@@ -119,20 +126,35 @@ if (themeBtn) {
   // the existing page that owns the control. It is intentionally not a mod list.
   const entries = [
     ['Stage plan, cautions and stage endings','stage-card','stages','stages stage racing stage length stage caution stage end caution laps yellow flag'],
-    ['Season points, standings and scoring rules','season-card','season','season championship points standings scoring formula race results stage points chase'],
+    ['Season points, standings and scoring rules','season-card','season','season championship points standings scoring formula race results stage points chase allies rivals racelab aimod relationships ledger feud count this race'],
     ['AI control priority and behavior ownership','ai-ownership-card','ownership','priority ownership control ai enhanced aimod racelab protected lines field'],
     ['Settings saved for each track','track-settings-card','trackSettings','track settings per track profile daytona talladega folder save load preset'],
+    ['Dynamic Track surface, tire heat and AI groove choices','dynamic-track-card','dynamicTrack','dynamic track patch pavement heating cooling tire heat speed loss ratio groove wear surface temperature'],
     ['Fuel mileage, pit windows and crew chief strategy','ai-card','aimod','fuel mileage fuel pit strategy pit window crew chief tire chassis repairs strategy'],
     ['Superspeedway lanes and drafting behavior','superspeedway-card','superspeedway','superspeedway daytona talladega atlanta track_type draft lanes lane speed pull out pack racing'],
     ['AI Enhanced startup and tool settings','aie-card','aiEnhanced','ai enhanced startup launch'],
     ['AI Enhanced lane presets','aie-card','aiEnhanced','ai enhanced presets awareness lane preset'],
-    ['Protected lines, rivals and traffic behavior','racelab-card','raceLab','racelab protected lines rivals allies aggression driver behavior traffic yield'],
+    ['RaceLab game EXE, renderer and launch','racelab-card','raceLab','racelab launch exe renderer feature switches log'],
+    ['Passing and protected drafting rows','racelab-lines-card','raceLabLines','racelab protected lines rows passing aggression late race attacks'],
+    ['Slower cars yield and traffic safety','racelab-traffic-card','raceLabTraffic','racelab traffic yield safety awareness'],
+    ['Allies, rivals and driver relationships','racelab-rivals-card','raceLabRivals','racelab rivals allies relationships grudges'],
+    ['Tire failures and blowouts','racelab-tires-card','raceLabTires','racelab tire failures blowout wear'],
+    ['Crash damage, panels and soft body','racelab-damage-card','raceLabDamage','racelab crash damage panels soft body wheels pit repairs'],
+    ['RaceLab careers','racelab-career-card','raceLabCareer','racelab career'],
+    ['AI Enhanced lap file editor and walls','aie-card','aieLap','ai enhanced lap file editor lp minrace maxrace walls'],
+    ['AI Enhanced special modes and awareness','aie-card','aieModes','ai enhanced multigroove tandem side draft single pack pit adjustments awareness self spins'],
+    ['AI Enhanced grip and rubber','aie-card','aieEnv','ai enhanced grip rubber random rubber'],
+    ['AI Enhanced presets, INI files and race triggers','aie-card','aiePresets','ai enhanced presets ini papy_ai race triggers'],
     ['Broadcast camera director and RaceVision controls','rv-card','raceVision','racevision broadcast camera director replay tv focus'],
     ['Driver info, race stats and live standings panels','tv-director-card','tvDirector','driver info race stats standings ticker overlay as they run banner'],
     ['Overlay position, size, opacity and profiles','layout-card','layout','overlay layout position size scale opacity profile'],
     ['Car numbers, series colors, logos and driver images','series-editor-card','series','series graphics number colors logo headshots driver images'],
     ['Tire rubber visual effect','rubber-card','rubber','rubber tire paint visual reshade'],
     ['Game graphics draw-call patch','drawcall-card','drawCalls','graphics draw call renderer crash high poly'],
+    ['Pit & Keys: F11 / F12 pit pages, button saving, roof flaps, time log','pitassist-card','pitAssist','nrassistant pit service control f11 f12 button saving wheel buttons roof flaps steering ratio player time log ctrl numpad minus endurance'],
+    ['Haptic feedback: Xbox / PlayStation rumble and bass shaker (SimHub ShakeIt style)','haptics-card','haptics','haptics haptic feedback rumble vibration force shaker bass shaker buttkicker tactile simhub shakeit xbox xinput playstation dualshock dualsense ps4 ps5 controller'],
+    ['Mod download sites: cars, tracks, paint schemes, tools','modsites-card','modSites','mods download sites links cars carsets tracks paint schemes templates tools guides forums leagues'],
+    ['Gauge dashboard and leader board overlays (SimHub)','layout-card','layout','simhub dashboard gauges rpm oil water fuel volts leader board leaderboard overlay beto carlos'],
   ];
   const search=document.getElementById('settings-search'), results=document.getElementById('settings-results');
   const closeResults=()=>results.classList.remove('open');
@@ -291,6 +313,27 @@ if (trackSettingsCard && window.shl.openTrackSettingsWindow) {
   pollTs(); setInterval(pollTs, 3000);
 }
 
+const dynamicTrackCard = document.getElementById('dynamic-track-card');
+if (dynamicTrackCard && window.shl.dynamicTrack) {
+  dynamicTrackCard.addEventListener('click', () => {
+    if (document.body.dataset.theme === 'modern') openEmbeddedSetting?.('dynamicTrack');
+    else window.shl.openDynamicTrackWindow();
+  });
+  const badge = document.getElementById('dynamic-track-badge'), desc = document.getElementById('dynamic-track-desc');
+  const paint = (s) => {
+    if (!s) return;
+    const compatible = !!(s.sourceInspection && s.sourceInspection.ok);
+    if (badge) {
+      badge.textContent = s.enabled ? 'ON' : compatible ? 'READY' : 'CHECK EXE';
+      badge.className = 'feat-badge ' + (s.enabled ? 'stage-on' : compatible ? 'layout-on' : 'stage-off');
+    }
+    if (desc) desc.textContent = s.enabled ? 'Dynamic surface selected for the next launch' : compatible ? 'Create a separate patched copy; keep the original game EXE intact' : (s.sourceInspection?.message || 'Choose and check an NR2003 executable');
+    dynamicTrackCard.classList.toggle('active', !!s.enabled);
+  };
+  const poll = () => window.shl.dynamicTrack.state().then(paint).catch(() => {});
+  poll(); setInterval(poll, 5000);
+}
+
 const aiOwnershipCard = document.getElementById('ai-ownership-card');
 if (aiOwnershipCard && window.shl.openAiOwnershipWindow) {
   aiOwnershipCard.addEventListener('click', () => window.shl.openAiOwnershipWindow());
@@ -319,7 +362,13 @@ if (ssCard && window.shl.openSuperspeedwayWindow && window.shl.draftLines) {
 // AI Enhanced card
 const rlCard = document.getElementById('racelab-card');
 if (rlCard && window.shl.racelab) {
-  rlCard.addEventListener('click', () => window.shl.openRaceLabWindow());
+  rlCard.addEventListener('click', () => window.shl.openRaceLabWindow('main,modules,log'));
+  const parts = { 'racelab-tires-card': ['tires', 'raceLabTires'], 'racelab-damage-card': ['damage', 'raceLabDamage'], 'racelab-traffic-card': ['traffic', 'raceLabTraffic'],
+    'racelab-lines-card': ['lines', 'raceLabLines'], 'racelab-rivals-card': ['rivals', 'raceLabRivals'], 'racelab-career-card': ['career', 'raceLabCareer'] };
+  for (const [id, [tab, key]] of Object.entries(parts)) {
+    const c = document.getElementById(id); if (!c) continue;
+    c.addEventListener('click', () => { if (!(document.body.dataset.theme === 'modern' && typeof openEmbeddedSetting === 'function' && openEmbeddedSetting(key))) window.shl.openRaceLabWindow(tab); });
+  }
   const rlBadge = document.getElementById('racelab-badge'), rlDesc = document.getElementById('racelab-desc');
   const paintRl = (s) => {
     const on = !!(s && s.enabled && s.found);
@@ -328,6 +377,11 @@ if (rlCard && window.shl.racelab) {
     rlDesc.textContent = !s || !s.found ? "Choose RaceLab's folder: tire failures, crash panels & soft body, traffic, drafting rows, allies / rivals, Career"
       : s.active ? 'Running in the game (' + (s.bodyMode || '') + ')' : on ? 'Starts with NR2003 (' + (s.bodyMode || '') + ')' : 'Not launched with NR2003';
     rlCard.classList.toggle('active', on);
+    for (const id of ['racelab-tires-card', 'racelab-damage-card', 'racelab-traffic-card', 'racelab-lines-card', 'racelab-rivals-card', 'racelab-career-card']) {
+      const b = document.getElementById(id.replace('-card', '-badge')), c = document.getElementById(id);
+      if (b) { b.textContent = !s || !s.found ? 'NOT FOUND' : on ? 'RACELAB ON' : 'RACELAB OFF'; b.className = 'feat-badge ' + (on ? 'stage-on' : 'stage-off'); }
+      if (c) c.classList.toggle('active', on);
+    }
   };
   const pollRl = () => window.shl.racelab.state().then(paintRl).catch(() => {});
   pollRl(); setInterval(pollRl, 4000);
@@ -347,6 +401,21 @@ if (rbCard && window.shl.rubber) {
   const pollRb = () => window.shl.rubber.state().then(paintRb).catch(() => {});
   pollRb(); setInterval(pollRb, 6000);
 }
+// Crew Tablet card
+const ctCard = document.getElementById('crewtablet-card');
+if (ctCard && window.shl.crewtablet) {
+  ctCard.addEventListener('click', () => window.shl.crewtablet.openWindow());
+  const ctBadge = document.getElementById('crewtablet-badge'), ctDesc = document.getElementById('crewtablet-desc');
+  const paintCt = (s) => {
+    const on = !!(s && s.ok && s.installed && s.enabled);
+    ctBadge.textContent = !s || !s.ok ? 'NOT SET UP' : !s.installed ? 'NOT INSTALLED' : on ? 'ON' : 'OFF';
+    ctBadge.className = 'feat-badge ' + (on ? 'stage-on' : 'stage-off');
+    ctDesc.textContent = !s || !s.ok ? 'A crew chief\'s tablet in your pit stall: timing, tires, run data and setup changes' : !s.installed ? 'Not installed: open to install it (ReShade add-on)' : on ? 'On: request it in your pit stall in practice, happy hour or testing' : 'Installed, switched off';
+    ctCard.classList.toggle('active', on);
+  };
+  const pollCt = () => window.shl.crewtablet.status().then(paintCt).catch(() => {});
+  pollCt(); setInterval(pollCt, 6000);
+}
 // Draw Call Increase card
 const dcCard = document.getElementById('drawcall-card');
 if (dcCard && window.shl.drawCall) {
@@ -363,17 +432,76 @@ if (dcCard && window.shl.drawCall) {
   const pollDc = () => window.shl.drawCall.state().then(paintDc).catch(() => {});
   pollDc(); setInterval(pollDc, 8000);
 }
+// Pit & Keys card (NRAssistant built in)
+const paCard = document.getElementById('pitassist-card');
+if (paCard && window.shl.pitAssist) {
+  paCard.addEventListener('click', () => {
+    if (document.body.dataset.theme === 'modern') openEmbeddedSetting?.('pitAssist');
+    else window.shl.pitAssist.openWindow();
+  });
+  const paBadge = document.getElementById('pitassist-badge'), paDesc = document.getElementById('pitassist-desc');
+  const paintPa = (s) => {
+    if (!s) return;
+    const k = s.cfg.keys, on = s.keys.wanted;
+    const parts = [k.flip && k.pages.length ? 'F11/F12 pages' : '', k.saving ? 'button saving' : '', k.kill ? 'Ctrl+NumMinus x5' : ''].filter(Boolean);
+    paBadge.textContent = on ? (s.running && s.keys.state === 'on' ? 'WORKING' : 'ON') : 'OFF';
+    paBadge.className = 'feat-badge ' + (on ? 'stage-on' : 'stage-off');
+    paDesc.textContent = on ? 'Keys: ' + parts.join(', ') + (s.roofFlapsNext ? ' · roof flaps off next race' : '')
+      : 'F11 / F12 pit page flipping, button saving, player and roof flap options, time log';
+    paCard.classList.toggle('active', on);
+  };
+  window.shl.pitAssist.onChanged(paintPa);
+  const pollPa = () => window.shl.pitAssist.state().then(paintPa).catch(() => {});
+  pollPa(); setInterval(pollPa, 8000);
+}
+// Haptic feedback card
+const hfCard = document.getElementById('haptics-card');
+if (hfCard && window.shl.haptics) {
+  hfCard.addEventListener('click', () => {
+    if (document.body.dataset.theme === 'modern') openEmbeddedSetting?.('haptics');
+    else window.shl.haptics.openWindow();
+  });
+  const hfBadge = document.getElementById('haptics-badge'), hfDesc = document.getElementById('haptics-desc');
+  const paintHf = (s) => {
+    if (!s) return;
+    const c = s.cfg, outs = [c.xinput.on ? 'Xbox' : '', c.playstation.on ? 'PlayStation' : '', c.shaker.on ? 'bass shaker' : ''].filter(Boolean);
+    const on = c.on && outs.length > 0;
+    hfBadge.textContent = on ? (s.status && s.status.active ? 'WORKING' : 'ON') : 'OFF';
+    hfBadge.className = 'feat-badge ' + (on ? 'stage-on' : 'stage-off');
+    hfDesc.textContent = on ? 'Feel your car on: ' + outs.join(', ') : 'SimHub ShakeIt style rumble for Xbox / PlayStation controllers and a bass shaker';
+    hfCard.classList.toggle('active', on);
+  };
+  window.shl.haptics.onChanged(paintHf);
+  const pollHf = () => window.shl.haptics.state().then(paintHf).catch(() => {});
+  pollHf(); setInterval(pollHf, 8000);
+}
+// Mod download sites card
+const msCard = document.getElementById('modsites-card');
+if (msCard && window.shl.modSites) {
+  msCard.addEventListener('click', () => {
+    if (document.body.dataset.theme === 'modern') openEmbeddedSetting?.('modSites');
+    else window.shl.modSites.openWindow();
+  });
+  window.shl.modSites.list().then((d) => { const b = document.getElementById('modsites-badge'); if (b && d) b.textContent = d.sites.length + ' SITES'; }).catch(() => {});
+}
 const aieCard = document.getElementById('aie-card');
 if (aieCard && window.shl.aie) {
   aieCard.addEventListener('click', () => window.shl.aie.openWindow());
   const aieBadge = document.getElementById('aie-badge'), aieDesc = document.getElementById('aie-desc');
-  const paintAie = (s) => {
+  // built in (1.0.71): the card shows the built-in engine; with the original program chosen, its start-up as before
+  const paintAie = (s, eng) => {
+    if (eng && eng.engine === 'builtin') {
+      const on = !!(s && s.enabled), act = (s && s.modulesActive) || [];
+      aieBadge.textContent = !on ? 'OFF' : !s.attached ? 'ON' : s.dryRun ? 'TEST MODE' : 'ACTIVE'; aieBadge.className = 'feat-badge ' + (on ? 'stage-on' : 'stage-off');
+      aieDesc.textContent = !on ? 'Built in: special modes, grip & rubber, lap file editor' : !s.attached ? 'Built in: waits for NR2003' : (act.length ? 'Running: ' + act.join(', ') : 'Attached: no special mode running') + (s.track ? ' at ' + s.track : '');
+      aieCard.classList.toggle('active', on); return;
+    }
     const on = !!(s && s.onStart);
     aieBadge.textContent = s && s.running ? 'RUNNING' : (on ? 'ON START' : 'OFF'); aieBadge.className = 'feat-badge ' + (on || (s && s.running) ? 'stage-on' : 'stage-off');
-    aieDesc.textContent = on ? 'Starts with All In One NR2003' : 'Launch AI Enhanced with All In One NR2003';
+    aieDesc.textContent = on ? 'The AI Enhanced program starts with All In One NR2003' : 'Launch the AI Enhanced program with All In One NR2003';
     aieCard.classList.toggle('active', on);
   };
-  const pollAie = () => window.shl.aie.launchGet().then(paintAie).catch(() => {});
+  const pollAie = () => window.shl.aie.engineGet().then((eng) => (eng.engine === 'builtin' ? window.shl.aie.getState() : window.shl.aie.launchGet()).then((s) => paintAie(s, eng))).catch(() => {});
   pollAie(); setInterval(pollAie, 2500);
 }
 
@@ -436,6 +564,7 @@ if (seasonCard) {
       badge.textContent = 'NO SEASON'; badge.className = 'feat-badge stage-off';
       desc.textContent  = 'Create a season to track points, stage points & The Chase';
       seasonCard.classList.remove('active');
+      if (relBox) relBox.style.display = 'none';
       return;
     }
     const s = st.standings || {};
@@ -450,7 +579,27 @@ if (seasonCard) {
       armBtn.textContent = st.armed ? '✔ This race counts — cancel' : (racing ? 'Count this race' : 'Count the next race');
       armBtn.dataset.armed = st.armed ? '1' : '';
     }
+    // the season's allies & rivals (RaceLab / AIMOD) and whether RaceLab's run now
+    if (relBox) {
+      relBox.style.display = '';
+      if (document.activeElement !== relSel) relSel.value = st.season.relations || 'aimod';
+      relStatus.textContent = (st.relations && st.relations.text) || '';
+      if (intSel && st.intensity) { if (document.activeElement !== intSel) intSel.value = st.intensity.on ? 'on' : 'off'; intStatus.textContent = st.intensity.text || ''; }
+    }
   };
+  const relBox = document.getElementById('season-rel'), relSel = document.getElementById('season-rel-system'), relStatus = document.getElementById('season-rel-status');
+  const intSel = document.getElementById('season-int'), intStatus = document.getElementById('season-int-status');
+  if (intSel) intSel.addEventListener('change', async () => {
+    const r = await window.shl.season.setIntensity({ on: intSel.value === 'on' });
+    if (r && r.ok === false) alert(r.error || 'Could not change it');
+  });
+  if (relBox) {
+    relBox.addEventListener('click', (ev) => ev.stopPropagation());
+    relSel.addEventListener('change', async () => {
+      const r = await window.shl.season.setRelations({ system: relSel.value });
+      if (r && r.ok === false) alert(r.error || 'Could not change it');
+    });
+  }
   // a race counts for the season only when the user activates it (Season Manager option, on by default)
   const armBtn = document.getElementById('season-arm');
   if (armBtn) armBtn.addEventListener('click', async (ev) => {

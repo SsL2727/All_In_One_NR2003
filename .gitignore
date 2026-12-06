@@ -8,6 +8,7 @@ backups/
 
 # NR2003's own game exe is not redistributed in this repository
 extra/root/NR2003 game exe/
+extra/resources/dynamic-track/
 
 # local / generated
 __pycache__/
@@ -23,3 +24,4 @@ dist-*/
 build-stage-*/
 _build*/
 .installer-build-*.json
+incoming/drawcall_patch/**/*.dll

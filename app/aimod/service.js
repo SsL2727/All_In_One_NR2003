@@ -563,7 +563,16 @@ class AimodService {
     };
   }
 
-  setParams(values) { if (!this.h) return false; this._call('set_params', [values]); return true; }
+  // the racing-intensity mode ('off' | 'shadow' | 'on'), or null while AIMOD is not loaded (cached: the season windows ask every second)
+  intensityMode() {
+    if (!this.h) return null;
+    const now = Date.now();
+    if (this._aggModeAt && now - this._aggModeAt < 2000) return this._aggMode;
+    try { const p = this.plain(this._call('params_dict')) || {}; this._aggMode = p.agg_mode || 'off'; } catch (e) { this._aggMode = null; }
+    this._aggModeAt = now;
+    return this._aggMode;
+  }
+  setParams(values) { if (!this.h) return false; this._call('set_params', [values]); this._aggModeAt = 0; return true; }
   loadPreset(name) { return this.h ? !!this.plain(this._call('load_preset', [name])) : false; }
   savePreset(name) { if (!this.h) return false; this._call('save_preset', [name]); return true; }
   assignTrack(name) { if (!this.h) return false; this._call('assign_track', [name]); return true; }

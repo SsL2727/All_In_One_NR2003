@@ -23,7 +23,8 @@ const LIVE_MIN_INTERVAL_MS = 800;
 const MIN_FRAME_INTERVAL_MS = 80;
 
 class SeasonService {
-  // opts: { userData, appDir, getConfig, saveConfig, log, getRaceRivals?: () => [feud], setSeasonRivals?: (list|null) => void }
+  // opts: { userData, appDir, getConfig, saveConfig, log, getRaceRivals?: (system) => [feud], setSeasonRivals?: (list|null) => void,
+  //         relations?: { status(id), summary(id), seed(id), clear(id) } (RaceLab's allies & rivals per season, racelab/seasonrel.js) }
   //   getRaceRivals / setSeasonRivals: AIMOD's racing intensity & rivals - the feuds of the race that just ended, and the season's
   //   rivalries handed to AIMOD while a counted race runs (they carry on from race to race)
   constructor(opts) {
@@ -103,12 +104,18 @@ class SeasonService {
     const s = this.activeSeason();
     return s ? Object.values(s.rivals || {}).filter(r => r.level > 0).map(r => ({ a: r.a, b: r.b, level: r.level, holder: r.holder })) : [];
   }
-  // the season's rivalries -> AIMOD while a counted race is on; nothing otherwise
+  // who runs the season's allies and rivals: 'racelab' | 'aimod' (seasons made before 1.0.80: AIMOD's)
+  // A season made before 1.0.80 has none: it follows AI Ownership (allies or rivals given to RaceLab -> RaceLab) until one is picked.
+  relationsOf(season) {
+    if (season && ['racelab', 'aimod'].includes(season.relations)) return season.relations;
+    try { return this.opts.defaultRelations ? this.opts.defaultRelations() : 'aimod'; } catch (e) { return 'aimod'; }
+  }
+  // the season's rivalries -> AIMOD while a counted race is on (a season set to AIMOD's); nothing otherwise
   _pushRivals() {
     if (!this.opts.setSeasonRivals) return;
     try {
       const season = this.activeSeason();
-      const list = season && this.counting() ? Object.values(season.rivals || {}).filter(r => r.level > 0).map(r => ({ a: r.a, b: r.b, level: r.level, holder: r.holder })) : null;
+      const list = season && this.counting() && this.relationsOf(season) === 'aimod' ? Object.values(season.rivals || {}).filter(r => r.level > 0).map(r => ({ a: r.a, b: r.b, level: r.level, holder: r.holder })) : null;
       this.opts.setSeasonRivals(list);
     } catch (e) { this.log('[season] rivals hand-over failed: ' + e.message); }
   }
@@ -278,6 +285,28 @@ class SeasonService {
       if (rookies && rookies.has(norm(e.number))) e.rookie = true;
     }
   }
+  // the length of a race's track in miles (Score4's miles statistics), from the installed track.ini whose folder / name / short name is the
+  // race's track; 0 when no installed track has that name
+  lapMilesOf(track) {
+    const t = String(track || '').trim().toLowerCase();
+    if (!t) return 0;
+    let list = [];
+    try { list = this.tracks(); } catch (e) { list = []; }
+    const hit = list.find(x => [x.dir, x.name, x.short].some(v => String(v || '').trim().toLowerCase() === t));
+    return hit && hit.miles > 0 ? hit.miles : 0;
+  }
+  // a copy of the season whose races all carry their track length (races saved before 1.0.94 had none; the saved file is not changed)
+  withLapMiles(season) {
+    if (!season || !Array.isArray(season.races) || season.races.every(r => r.lapMiles > 0)) return season;
+    const memo = {};
+    const races = season.races.map(r => {
+      if (r.lapMiles > 0) return r;
+      const k = String(r.track || '');
+      if (!(k in memo)) memo[k] = this.lapMilesOf(k);
+      return memo[k] ? Object.assign({}, r, { lapMiles: memo[k] }) : r;
+    });
+    return Object.assign({}, season, { races });
+  }
   // the race's incidents onto its entries (by car number)
   _addIncidents(race) {
     if (!this.incidents) return;
@@ -377,6 +406,7 @@ class SeasonService {
     if (!this.counting()) { this._savePending(race, 'The race was not activated for the season (press "Count this race" before or during a race).'); return; }
     this._addIncidents(race);
     this._addCarInfo(race);
+    { const lm = this.lapMilesOf(race.track) || this.lapMilesOf(race.trackShort); if (lm) race.lapMiles = lm; }
     // the scheduled event this race was: an exhibition awards nothing (season/exhibitions.js)
     const sched = this.nextEvent(season);
     if (sched && sched.kind) { race.exhibition = sched.kind; race.eventName = sched.name; }
@@ -390,7 +420,7 @@ class SeasonService {
     let rivalsNote = '';
     if (this.opts.getRaceRivals) {
       try {
-        const feuds = this.opts.getRaceRivals();
+        const feuds = this.opts.getRaceRivals(this.relationsOf(season));
         if (feuds && feuds.length) { const m = this.store.mergeRivals(season.id, feuds, race); if (m.updated) rivalsNote = ` ${m.updated} rivalr${m.updated === 1 ? 'y' : 'ies'} saved.`; }
       } catch (e) { this.log('[season] rivals not saved: ' + e.message); }
     }
@@ -500,7 +530,7 @@ class SeasonService {
   getState(seasonId) {
     const season = seasonId ? this.store.get(seasonId) : this.activeSeason();
     let standings = null;
-    if (season) { try { standings = Engine.computeSeason(season); } catch (e) { standings = null; } }
+    if (season) { try { standings = Engine.computeSeason(this.withLapMiles(season)); } catch (e) { standings = null; } }
     const isActive = season && season.id === this.cfg().activeId;
     const rules = season ? Rules.normalizeRuleset(season.ruleset) : null;
     const armed = this.cfg().armed || null;
@@ -509,7 +539,9 @@ class SeasonService {
       bridge: this.bridgeConnected,
       tracker: this.tracker.getStatus(),
       requireArm: this.requireArm(), armed: !!(armed && this.activeSeason() && armed.season === this.cfg().activeId), counting: this.counting(),
-      season: season ? { id: season.id, name: season.name, series: season.series, linkedSeries: season.linkedSeries || '', baseline: !!season.baseline, system: rules ? rules.system : '' } : null,
+      season: season ? { id: season.id, name: season.name, series: season.series, linkedSeries: season.linkedSeries || '', baseline: !!season.baseline, system: rules ? rules.system : '', relations: this.relationsOf(season) } : null,
+      relations: season ? (() => { try { return this.opts.relations ? this.opts.relations.status(season.id) : null; } catch (e) { return null; } })() : null,
+      intensity: season ? (() => { try { return this.opts.intensity ? this.opts.intensity(this.relationsOf(season)) : null; } catch (e) { return null; } })() : null,
       rivals: season ? Object.entries(season.rivals || {}).map(([key, r]) => Object.assign({ key }, r)).sort((x, y) => y.level - x.level || y.runins - x.runins) : [],
       schedule: season && season.schedule ? { events: season.schedule.events || [], series: season.schedule.series || '', autoArm: season.schedule.autoArm !== false, name: season.schedule.name || '' } : null,
       cards: (() => { try { return this.cards(season, standings); } catch (e) { return null; } })(),
@@ -525,6 +557,8 @@ class SeasonService {
         multiplier: rules ? Engine.raceMultiplier(r, rules, { raceNo: (season.baseline ? season.baseline.racesRun || 0 : 0) + i + 1, totalRaces: rules.regularSeasonRaces + (rules.chase.enabled ? rules.chaseRaces : 0) }) : 1,
         pointsMultiplier: r.pointsMultiplier != null ? r.pointsMultiplier : null, stats: r.stats || null, laps: r.laps || 0,
         exhibition: r.exhibition || '', eventName: r.eventName || '',
+        pole: (r.entries.find(e => e.startPos === 1) || {}).name || '',
+        margin: r.entries[1] && r.entries[1].gap > 0 && !(r.entries[1].lapsDown > 0) ? r.entries[1].gap : null,
       })) : [],
       rules: rules ? { system: rules.system, name: rules.name, finish: rules.finish, stage: rules.stage, fastestLapBonus: rules.fastestLapBonus, fastestLapTopN: rules.fastestLapTopN, lapLedBonus: rules.lapLedBonus, mostLapsLedBonus: rules.mostLapsLedBonus, poleBonus: rules.poleBonus, doublePoints: rules.doublePoints, qualPoints: rules.qualPoints, dropScores: rules.dropScores, chase: rules.chase, regularSeasonRaces: rules.regularSeasonRaces, chaseRaces: rules.chaseRaces } : null,
       pending: this.listPending().length,
@@ -613,8 +647,8 @@ class SeasonService {
 
     h('get-state', id => this.getState(id));
     h('list', () => ({ activeId: this.cfg().activeId || null, seasons: this.store.list() }));
-    h('create', ({ name, series, linkedSeries, system }) => {
-      const s = this.store.create({ name, series, linkedSeries, system });
+    h('create', ({ name, series, linkedSeries, system, relations }) => {
+      const s = this.store.create({ name, series, linkedSeries, system, relations });
       if (!this.cfg().activeId) this.setCfg({ activeId: s.id });
       return afterChange({ ok: true, id: s.id });
     });
@@ -676,12 +710,99 @@ class SeasonService {
     h('set-entry', ({ id, entry }) => afterChange(this.store.setEntry(id, entry)));
     // careers across all seasons, head to head, merged drivers
     h('career', () => Career.career(this.store));
+    // NR Career UI (season/careerui.js): its season .ini and career save, both ways. An import always makes a new season.
+    const CareerUI = require('./careerui');
+    const pick = async (title, ext) => {
+      const r = await dialog.showOpenDialog(getParentWindow && getParentWindow(), { title, filters: [{ name: ext.toUpperCase(), extensions: [ext] }], properties: ['openFile'] });
+      return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+    };
+    const saveAs = async (title, name, ext) => {
+      const r = await dialog.showSaveDialog(getParentWindow && getParentWindow(), { title, defaultPath: name.replace(/[\\/:*?"<>|]/g, '') + '.' + ext, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+      return r.canceled || !r.filePath ? null : r.filePath;
+    };
+    // schedule events from NR Career UI -> All In One's, each with an installed track (by folder, or the best match for its name)
+    const withTracks = (events) => {
+      const tracks = this.tracks(true);
+      return events.map((e, i) => {
+        let t = e.track ? tracks.find(x => x.dir.toLowerCase() === String(e.track).toLowerCase()) : null;
+        if (!t && !e.track) t = Calendar.bestTrack({ name: e.name }, tracks);
+        const laps = e.laps || (t && t.laps) || 0;
+        return { n: i + 1, name: e.name, track: t ? t.dir : '', trackName: t ? t.name : '', laps: laps || 1, day: e.day, month: e.month,
+          stages: Calendar.stagesFor(laps, t ? t.type : 'oval'), missing: !t };
+      });
+    };
+    h('careerui-export-ini', async ({ id, year } = {}) => {
+      const s = this.store.get(id);
+      if (!s) return { ok: false, error: 'No such season.' };
+      const bad = ((s.schedule && s.schedule.events) || []).filter(e => !e.track).length;
+      const text = CareerUI.toCareerSeasonIni(s, { year });
+      const file = await saveAs('Save the season .ini for NR Career UI', s.name, 'ini');
+      if (!file) return { ok: false, canceled: true };
+      fs.writeFileSync(file, text, 'latin1');
+      return { ok: true, file, events: s.schedule.events.length, noTrack: bad };
+    });
+    h('careerui-export-json', async ({ id, driver, year } = {}) => {
+      const s = this.store.get(id);
+      if (!s) return { ok: false, error: 'No such season.' };
+      const out = CareerUI.toCareerJson(s, { driver, year });
+      const file = await saveAs('Save the career for NR Career UI (Calendar > Load)', (driver ? driver + ' ' : '') + s.name, 'json');
+      if (!file) return { ok: false, canceled: true };
+      fs.writeFileSync(file, JSON.stringify(out.payload, null, 2), 'utf8');
+      return { ok: true, file, races: out.races, events: out.events, lost: out.lost };
+    });
+    h('careerui-import-ini', async () => {
+      const file = await pick('Select an NR Career UI season .ini', 'ini');
+      if (!file) return { ok: false, canceled: true };
+      const ini = CareerUI.fromCareerSeasonIni(fs.readFileSync(file, 'latin1'));
+      if (!ini.events.length) return { ok: false, error: 'No [ EventN ] races in that .ini.' };
+      const s = this.store.create({ name: ini.name || path.basename(file, path.extname(file)), series: 'cup' });
+      const events = withTracks(ini.events);
+      this.store.setSchedule(s.id, { events, name: path.basename(file), autoArm: true });
+      return afterChange({ ok: true, id: s.id, name: s.name, events: events.length, noTrack: events.filter(e => e.missing).length, year: ini.year });
+    });
+    h('careerui-import-json', async () => {
+      const file = await pick('Select an NR Career UI career save (.json)', 'json');
+      if (!file) return { ok: false, canceled: true };
+      const c = CareerUI.fromCareerJson(fs.readFileSync(file, 'utf8'));
+      if (!c.events.length && !c.races.length) return { ok: false, error: 'That career save has no races.' };
+      const s = this.store.create({ name: c.name, series: 'cup', system: c.system });
+      if (c.ruleset) this.store.setRuleset(s.id, c.ruleset);
+      const events = withTracks(c.events);
+      if (events.length) this.store.setSchedule(s.id, { events, name: 'NR Career UI', autoArm: true });
+      const errors = [];
+      let added = 0;
+      for (const r of c.races) { const res = this.store.addRace(s.id, r, { force: true }); if (res.ok) added++; else errors.push(r.track + ': ' + res.error); }
+      return afterChange({ ok: true, id: s.id, name: s.name, races: added, events: events.length, noTrack: events.filter(e => e.missing).length, skipped: c.skipped, errors, driver: c.driver });
+    });
     h('head-to-head', ({ a, b }) => Career.headToHead(this.store, a, b));
     h('aliases', () => this.store.aliases());
     h('alias-set', ({ from, to, name }) => afterChange(this.store.setAlias(from, to, name)));
     h('alias-remove', (from) => afterChange(this.store.removeAlias(from)));
     h('rival-remove', ({ id, key }) => { const r = this.store.removeRival(id, key); this._pushRivals(); return afterChange(r); });
     h('rivals-clear', id => { const r = this.store.clearRivals(id); this._pushRivals(); return afterChange(r); });
+    // RaceLab's allies & rivals in the season (both windows: Season Manager Rivals tab, main window Season Tracker card)
+    h('set-relations', ({ id, system }) => {
+      const sid = id || this.cfg().activeId;
+      if (!sid) return { ok: false, error: 'Choose an active season first.' };
+      const r = this.store.setRelations(sid, system);
+      if (r.ok) { try { this.opts.relations && this.opts.relations.forget && this.opts.relations.forget(); } catch (e) { /* cache */ } this._pushRivals(); this._event({ type: 'relations', text: `Allies & rivals for this season: ${system === 'racelab' ? 'RaceLab' : 'AIMOD'}.` }); }
+      return afterChange(r);
+    });
+    // AIMOD's racing intensity (AI Ownership aspect): runs alongside either allies / rivals system
+    h('set-intensity', async ({ on }) => {
+      if (!this.opts.setIntensity) return { ok: false, error: 'Not available.' };
+      const r = await this.opts.setIntensity(!!on);
+      if (r && r.ok !== false) this._event({ type: 'relations', text: 'AIMOD racing intensity: ' + (on ? 'on' : 'off (NR2003\'s own)') + '.' });
+      this._broadcast();
+      return r && r.ok === false ? { ok: false, error: r.message || 'Could not change it.' } : { ok: true, message: r && r.message };
+    });
+    h('relations-info', id => {
+      const sid = id || this.cfg().activeId;
+      if (!sid || !this.opts.relations) return null;
+      return { status: this.opts.relations.status(sid), summary: this.opts.relations.summary(sid) };
+    });
+    h('relations-seed', id => afterChange(this.opts.relations ? this.opts.relations.seed(id) : { ok: false, error: 'Not available.' }));
+    h('relations-clear', id => afterChange(this.opts.relations ? this.opts.relations.clear(id) : { ok: false, error: 'Not available.' }));
 
     h('import-xml', async id => {
       const r = await dialog.showOpenDialog(getParentWindow && getParentWindow(), {
